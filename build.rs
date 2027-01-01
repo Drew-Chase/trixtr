@@ -21,6 +21,16 @@ fn main() {
         println!("cargo:rustc-link-arg=/DELAYLOAD:DirectML.dll");
         println!("cargo:rustc-link-arg=delayimp.lib");
     }
+    println!("cargo:rerun-if-changed=packaging/icons/icon.ico");
+    println!("cargo:rerun-if-env-changed=TRIXTR_TEST_RELEASES");
+    if target("OS") == "windows" && cfg!(windows) {
+        winresource::WindowsResource::new()
+            .set_icon("packaging/icons/icon.ico")
+            .set("ProductName", "Trixtr")
+            .set("FileDescription", "Trixtr")
+            .compile()
+            .expect("failed to add the icon");
+    }
 }
 
 fn generate_build_number() {

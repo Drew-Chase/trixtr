@@ -5,7 +5,9 @@ use actix_web::{HttpRequest, HttpResponse, get, post, put, web};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::config::models::{AppConfig, FollowConfig, LibraryConfig, MetadataConfig, ReaderConfig};
+use crate::config::models::{
+    AppConfig, FollowConfig, LibraryConfig, MetadataConfig, ReaderConfig, UpdatesConfig,
+};
 use crate::config::{SharedConfig, save_config};
 use crate::http_error::{Error, Result};
 use crate::metadata::lane::For;
@@ -23,6 +25,7 @@ fn redacted(c: &AppConfig) -> Value {
         },
         "reader": c.reader,
         "follow": c.follow,
+        "updates": c.updates,
     })
 }
 
@@ -40,6 +43,7 @@ struct Update {
     metadata: Option<MetadataUpdate>,
     reader: Option<ReaderConfig>,
     follow: Option<FollowConfig>,
+    updates: Option<UpdatesConfig>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -99,6 +103,9 @@ async fn put_settings(
             f.daily_searches = f.daily_searches.min(1000);
             f.auto_score = f.auto_score.clamp(50, 100);
             new.follow = f;
+        }
+        if let Some(u) = b.updates {
+            new.updates = u;
         }
         save_config(&new)?;
         *c = new;

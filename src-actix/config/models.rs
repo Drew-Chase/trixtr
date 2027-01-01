@@ -24,6 +24,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub follow: FollowConfig,
     #[serde(default)]
+    pub updates: UpdatesConfig,
+    #[serde(default)]
     pub usenet: UsenetConfig,
     #[serde(default)]
     pub indexers: Vec<IndexerConfig>,
@@ -121,6 +123,25 @@ fn default_daily_searches() -> u32 {
 }
 fn default_auto_score() -> i64 {
     80
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdatesConfig {
+    /// Look for new versions of Trixtr.
+    #[serde(default = "default_true")]
+    pub check: bool,
+    /// Install them without asking, when nobody is around.
+    #[serde(default)]
+    pub install: bool,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self {
+            check: true,
+            install: false,
+        }
+    }
 }
 
 /// A Newznab indexer. The API key is a secret.

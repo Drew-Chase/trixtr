@@ -37,8 +37,10 @@ color-eyre = { version = "0.6.5", features = ["tracing-error", "track-caller"] }
 chrono = { version = "0.4.45", features = ["serde"] }
 dashmap = "6"
 dirs = "6"
+flate2 = "1"
 fs4 = "1.1"
 regex = "1"
+semver = { version = "1", features = ["serde"] }
 tar = "0.4.43"
 uuid = { version = "1", features = ["v4", "serde"] }
 walkdir = "2.5.0"
@@ -66,13 +68,16 @@ quick-xml = "0.38"
 crc32fast = "1.4"
 md-5 = "0.10"
 
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
 [dev-dependencies]
 wiremock = "0.6"
 
 [build-dependencies]
 walkdir = "2.5.0"
 chrono = { version = "0.4.45" }
-
+winresource = { version = "0.1", default-features = false }
 
 [profile.release]
 lto = true
