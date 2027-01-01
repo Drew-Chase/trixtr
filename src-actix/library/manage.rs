@@ -307,10 +307,141 @@ async fn refile(
     Ok(HttpResponse::Ok().json(json!({ "issue": to })))
 }
 
+/// Write a column by hand, which a refresh then leaves alone.
+fn write_by_hand(
+    c: &rusqlite::Connection,
+    table: &str,
+    id: i64,
+    column: &str,
+    value: &dyn rusqlite::ToSql,
+) -> rusqlite::Result<()> {
+    c.execute(
+        &format!(
+            "UPDATE {table} SET {column} = ?2, edited = CASE WHEN instr(edited, ',{column},') THEN edited
+                WHEN edited = '' THEN ',{column},' ELSE edited || '{column},' END WHERE id = ?1"
+        ),
+        params![id, value],
+    )
+    .map(|_| ())
+}
+
+/// "2016", "2016-06" or "2016-06-15"
+fn is_date(text: &str) -> bool {
+    match text.len() {
+        4 => text.bytes().all(|b| b.is_ascii_digit()),
+        7 => chrono::NaiveDate::parse_from_str(&format!("{text}-01"), "%Y-%m-%d").is_ok(),
+        10 => chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").is_ok(),
+        _ => false,
+    }
+}
+
+/// What someone wrote about an issue. Only what is in it changes; empty
+/// clears it.
+#[derive(Deserialize)]
+struct IssueDetails {
+    title: Option<String>,
+    cover_date: Option<String>,
+    store_date: Option<String>,
+    description: Option<String>,
+    /// Let the comic databases fill everything in again.
+    #[serde(default)]
+    reset: bool,
+}
+
+#[post("/issues/{id}/details")]
+async fn edit_issue(
+    req: HttpRequest,
+    lib: web::Data<Library>,
+    id: web::Path<i64>,
+    body: web::Json<IssueDetails>,
+) -> Result<HttpResponse> {
+    users::require(&req, Permission::LibraryManage).await?;
+    lib.edit_issue(id.into_inner(), body.into_inner()).await?;
+    Ok(HttpResponse::Ok().json(json!({ "success": true })))
+}
+
+impl Library {
+    async fn edit_issue(&self, id: i64, b: IssueDetails) -> Result<()> {
+        let fields: Vec<(&'static str, Option<String>)> = [
+            ("title", b.title),
+            ("cover_date", b.cover_date),
+            ("store_date", b.store_date),
+            ("description", b.description),
+        ]
+        .into_iter()
+        .filter_map(|(k, v)| Some((k, Some(v?.trim().to_string()).filter(|v| !v.is_empty()))))
+        .collect();
+        for (key, value) in &fields {
+            if key.ends_with("date") && value.as_deref().is_some_and(|d| !is_date(d)) {
+                return Err(Error::BadRequest(
+                    "Write dates as year, month and day, such as 2016-06-15".into(),
+                ));
+            }
+        }
+        let there = self
+            .db
+            .write(move |c| {
+                let tx = c.transaction()?;
+                let there: bool = tx.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM issues WHERE id = ?1)",
+                    [id],
+                    |r| r.get(0),
+                )?;
+                if b.reset {
+                    // Only what there is another source for goes
+                    tx.execute(
+                        "UPDATE issues SET title = CASE WHEN instr(edited, ',title,') THEN NULL ELSE title END,
+                            description = CASE WHEN instr(edited, ',description,') THEN NULL ELSE description END
+                         WHERE id = ?1 AND source_id IS NOT NULL",
+                        [id],
+                    )?;
+                    tx.execute("UPDATE issues SET edited = '' WHERE id = ?1", [id])?;
+                }
+                for (key, value) in &fields {
+                    write_by_hand(&tx, "issues", id, key, value)?;
+                }
+                tx.commit()?;
+                Ok(there)
+            })
+            .await?;
+        if there {
+            Ok(())
+        } else {
+            Err(Error::NotFound("No such issue".into()))
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RunUpdate {
+    /// The year it started.
+    year: i32,
+}
+
+#[post("/runs/{id}/update")]
+async fn update_run(
+    req: HttpRequest,
+    lib: web::Data<Library>,
+    id: web::Path<i64>,
+    body: web::Json<RunUpdate>,
+) -> Result<HttpResponse> {
+    users::require(&req, Permission::LibraryManage).await?;
+    let (id, year) = (id.into_inner(), body.year);
+    if !(1800..=2200).contains(&year) {
+        return Err(Error::BadRequest("Enter the year it started".into()));
+    }
+    lib.db
+        .write(move |c| write_by_hand(c, "runs", id, "year", &year))
+        .await?;
+    Ok(HttpResponse::Ok().json(json!({ "success": true })))
+}
+
 #[derive(Deserialize)]
 struct SeriesUpdate {
     name: Option<String>,
     right_to_left: Option<bool>,
+    publisher: Option<String>,
+    description: Option<String>,
 }
 
 #[post("/series/{id}/update")]
@@ -328,6 +459,21 @@ async fn update_series(
             if let Some(rtl) = b.right_to_left {
                 tx.execute("UPDATE series SET right_to_left = ?2 WHERE id = ?1", params![id, rtl])?;
             }
+            let text = |t: String| Some(t.trim().to_string()).filter(|t| !t.is_empty());
+            if let Some(description) = b.description {
+                write_by_hand(&tx, "series", id, "description", &text(description))?;
+            }
+            if let Some(publisher) = b.publisher.map(text) {
+                write_by_hand(&tx, "series", id, "publisher", &publisher)?;
+                // Files are put in the folder of the run's
+                let runs: Vec<i64> = tx
+                    .prepare("SELECT id FROM runs WHERE series_id = ?1")?
+                    .query_map([id], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+                for run in runs {
+                    write_by_hand(&tx, "runs", run, "publisher", &publisher)?;
+                }
+            }
             if let Some(name) = b.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
                 // Files still carry the old name, which keeps leading here
                 tx.execute(
@@ -336,9 +482,10 @@ async fn update_series(
                     params![id, crate::comics::filename::key(&name)],
                 )?;
                 tx.execute(
-                    "UPDATE series SET name = ?2, key = ?3 WHERE id = ?1",
-                    params![id, name, crate::comics::filename::key(&name)],
+                    "UPDATE series SET key = ?2 WHERE id = ?1",
+                    params![id, crate::comics::filename::key(&name)],
                 )?;
+                write_by_hand(&tx, "series", id, "name", &name)?;
             }
             tx.commit()
         })
@@ -532,6 +679,69 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .service(forget_missing)
         .service(refile)
         .service(update_series)
+        .service(update_run)
+        .service(edit_issue)
         .service(merge_route)
         .service(split_route);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::comics::archive::tests::{Temp, write_cbz};
+    use crate::library::tests::library;
+
+    #[actix_web::test]
+    async fn details_are_written_and_given_back() {
+        let t = Temp::new();
+        let (lib, id) = library(&t).await;
+        write_cbz(&t.0.join("comics/Saga 001 (2012).cbz"), 2, None);
+        lib.scan(id).await.unwrap();
+        let edit = |title: Option<&str>, store: Option<&str>, reset| IssueDetails {
+            title: title.map(Into::into),
+            cover_date: None,
+            store_date: store.map(Into::into),
+            description: None,
+            reset,
+        };
+        let row = || async {
+            lib.db
+                .read(|c| {
+                    c.query_row("SELECT title, store_date, edited FROM issues", [], |r| {
+                        Ok((
+                            r.get::<_, Option<String>>(0)?,
+                            r.get::<_, Option<String>>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })
+                })
+                .await
+                .unwrap()
+        };
+        let text = |s: &str| Some(s.to_string());
+        lib.edit_issue(1, edit(Some(" First "), Some("2012-03-14"), false))
+            .await
+            .unwrap();
+        lib.edit_issue(1, edit(Some("One"), None, false))
+            .await
+            .unwrap();
+        assert_eq!(
+            row().await,
+            (text("One"), text("2012-03-14"), ",title,store_date,".into())
+        );
+        for bad in ["14-03-2012", "2012-13", "soon"] {
+            assert!(
+                lib.edit_issue(1, edit(None, Some(bad), false))
+                    .await
+                    .is_err()
+            );
+        }
+        assert!(
+            lib.edit_issue(9, edit(Some("x"), None, false))
+                .await
+                .is_err()
+        );
+        lib.edit_issue(1, edit(None, None, true)).await.unwrap();
+        assert_eq!(row().await.2, "");
+    }
 }

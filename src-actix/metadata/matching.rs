@@ -137,6 +137,13 @@ fn single(mut fits: Vec<&FoundRun>) -> Option<&FoundRun> {
     fits.first().copied()
 }
 
+/// SQL for a column's new value: `new`, unless someone wrote it by hand.
+fn unless_edited(column: &str, new: &str) -> String {
+    format!(
+        "{column} = CASE WHEN instr(edited, ',{column},') THEN {column} ELSE COALESCE({new}, {column}) END"
+    )
+}
+
 /// Make run `run` the one the database knows as `found`. Returns the run that
 /// stays, as another here may have been it already.
 pub fn apply_run(
@@ -160,18 +167,22 @@ pub fn apply_run(
         None => run,
     };
     c.execute(
-        "UPDATE runs SET source_id = ?2, name = ?3, year = COALESCE(?4, year), publisher = COALESCE(?5, publisher),
-            description = COALESCE(?6, description), issue_count = COALESCE(?7, issue_count), cover_url = COALESCE(?8, cover_url),
-            ended = COALESCE(?9, ended), locked = MAX(locked, ?10), tried_at = ?11
-         WHERE id = ?1",
+        &format!(
+            "UPDATE runs SET source_id = ?2, name = ?3, {}, {}, description = COALESCE(?6, description),
+                issue_count = COALESCE(?7, issue_count), cover_url = COALESCE(?8, cover_url),
+                ended = COALESCE(?9, ended), locked = MAX(locked, ?10), tried_at = ?11
+             WHERE id = ?1",
+            unless_edited("year", "?4"),
+            unless_edited("publisher", "?5"),
+        ),
         params![
             run, found.source_id, found.name, found.year, found.publisher, found.description,
             found.issue_count, found.cover_url, found.ended, by_hand, now()
         ],
     )?;
     c.execute(
-        "UPDATE series SET publisher = COALESCE(publisher, ?2), description = COALESCE(description, ?3),
-            name = CASE WHEN key = ?4 THEN ?5 ELSE name END
+        "UPDATE series SET publisher = COALESCE(publisher, ?2), description = CASE WHEN instr(edited, ',description,') THEN description ELSE COALESCE(description, ?3) END,
+            name = CASE WHEN key = ?4 AND NOT instr(edited, ',name,') THEN ?5 ELSE name END
          WHERE id = (SELECT series_id FROM runs WHERE id = ?1)",
         params![run, found.publisher, found.description, key(&found.name), found.name],
     )?;
@@ -188,10 +199,15 @@ pub fn apply_issues(c: &Connection, run: i64, found: &[FoundIssue]) -> rusqlite:
             params![f.source_id, id],
         )?;
         c.execute(
-            "UPDATE issues SET source_id = ?2, title = COALESCE(?3, title), cover_date = COALESCE(?4, cover_date),
-                store_date = COALESCE(?5, store_date), cover_url = COALESCE(?6, cover_url), description = COALESCE(?7, description),
-                detailed_at = CASE WHEN source_id IS ?2 THEN detailed_at END
-             WHERE id = ?1",
+            &format!(
+                "UPDATE issues SET source_id = ?2, {}, {}, {}, {}, cover_url = COALESCE(?6, cover_url),
+                    detailed_at = CASE WHEN source_id IS ?2 THEN detailed_at END
+                 WHERE id = ?1",
+                unless_edited("title", "?3"),
+                unless_edited("cover_date", "?4"),
+                unless_edited("store_date", "?5"),
+                unless_edited("description", "?7"),
+            ),
             params![id, f.source_id, f.title, f.cover_date, f.store_date, f.cover_url, f.description],
         )?;
     }
@@ -214,7 +230,9 @@ pub fn apply_issues(c: &Connection, run: i64, found: &[FoundIssue]) -> rusqlite:
 
 pub fn apply_details(c: &Connection, issue: i64, d: &Details) -> rusqlite::Result<()> {
     c.execute(
-        "UPDATE issues SET detailed_at = ?2, description = COALESCE(description, ?3) WHERE id = ?1",
+        "UPDATE issues SET detailed_at = ?2,
+            description = CASE WHEN instr(edited, ',description,') THEN description ELSE COALESCE(description, ?3) END
+         WHERE id = ?1",
         params![issue, now(), d.description],
     )?;
     if !d.credits.is_empty() {
@@ -563,6 +581,7 @@ mod tests {
     use super::*;
     use crate::comics::archive::tests::{Temp, write_cbz};
     use crate::library::tests::library;
+    use crate::metadata::{DAY, Source};
     use serde_json::json;
     use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -707,6 +726,48 @@ mod tests {
             .unwrap();
         assert_eq!(writers, 1);
 
+        // What someone wrote stays when the run is read again
+        meta.db
+            .write(|c| {
+                c.execute_batch(
+                    "UPDATE issues SET title = 'Mine', edited = ',title,' WHERE source_id = 'cv:301';
+                     UPDATE issues SET title = 'Old' WHERE source_id = 'cv:302';
+                     UPDATE runs SET year = 2015, edited = ',year,' WHERE source_id = 'cv:3';",
+                )
+            })
+            .await
+            .unwrap();
+        Mock::given(path("/volume/4050-3/"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({ "status_code": 1, "results": volume(3, "2016", 160) })),
+            )
+            .mount(&server)
+            .await;
+        let run: i64 = meta
+            .db
+            .read(|c| {
+                c.query_row("SELECT id FROM runs WHERE source_id = 'cv:3'", [], |r| {
+                    r.get(0)
+                })
+            })
+            .await
+            .unwrap();
+        meta.refresh(run, For::Person).await.unwrap();
+        let kept: Vec<(String, i32)> = meta
+            .db
+            .read(|c| {
+                c.prepare("SELECT i.title, r.year FROM issues i JOIN runs r ON r.id = i.run_id WHERE i.source_id IN ('cv:301', 'cv:302') ORDER BY i.sort")?
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect()
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            kept,
+            [("Mine".to_string(), 2015), ("Part 2".to_string(), 2015)]
+        );
+
         // A file that comes later goes straight to its run
         write_cbz(&t.0.join("comics/batman 002 (2011).cbz"), 2, None);
         meta.library.scan(id).await.unwrap();
@@ -797,5 +858,82 @@ mod tests {
         assert!(matches!(ask().await, Err(Error::TooManyRequests(_))));
         // Not even asked while it lasts
         assert!(matches!(ask().await, Err(Error::TooManyRequests(_))));
+    }
+
+    #[actix_web::test]
+    async fn metron_has_runs_issues_and_credits() {
+        let t = Temp::new();
+        let server = MockServer::start().await;
+        let (meta, _) = service(&t, &server).await;
+        {
+            let mut config = meta.library.config.write().unwrap();
+            config.metadata.comicvine_key.clear();
+            config.metadata.metron_username = "reader".into();
+            config.metadata.metron_password = "test".into();
+        }
+        assert_eq!(meta.sources(), [Source::Metron]);
+        let series = json!({ "id": 9, "name": "Saga", "year_began": 2012, "issue_count": 3, "status": "Completed",
+                             "publisher": { "id": 1, "name": "Image Comics" }, "desc": "Two families." });
+        // Only with the name and password
+        let get =
+            |at: &str| Mock::given(path(at)).and(wiremock::matchers::basic_auth("reader", "test"));
+        get("/series/")
+            .and(query_param("name", "saga"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                json!({ "count": 1, "next": null, "results": [{ "id": 9, "series": "Saga (2012)", "year_began": 2012, "issue_count": 3 }] }),
+            ))
+            .mount(&server)
+            .await;
+        get("/series/9/")
+            .respond_with(ResponseTemplate::new(200).set_body_json(&series))
+            .mount(&server)
+            .await;
+        for (page, next, numbers) in [("1", Some("more"), vec![1, 2]), ("2", None, vec![3])] {
+            let list: Vec<_> = numbers
+                .into_iter()
+                .map(|n| json!({ "id": 100 + n, "number": n.to_string(), "issue": format!("Saga (2012) #{n}"), "store_date": format!("2012-0{n}-14") }))
+                .collect();
+            get("/issue/")
+                .and(query_param("series_id", "9"))
+                .and(query_param("page", page))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_body_json(json!({ "count": 3, "next": next, "results": list })),
+                )
+                .mount(&server)
+                .await;
+        }
+        get("/issue/101/")
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": 101, "series": series, "desc": "It begins.",
+                "credits": [{ "creator": "Fiona Staples", "role": [{ "name": "Artist" }] }],
+                "characters": [{ "name": "Marko" }], "arcs": []
+            })))
+            .mount(&server)
+            .await;
+
+        let hits = meta
+            .search_runs(Source::Metron, "saga", For::Person)
+            .await
+            .unwrap();
+        assert_eq!((hits.len(), hits[0].name.as_str()), (1, "Saga"));
+        let run = meta
+            .run(&hits[0].source_id, DAY, For::Person)
+            .await
+            .unwrap();
+        assert_eq!(
+            (run.publisher.as_deref(), run.ended),
+            (Some("Image Comics"), Some(true))
+        );
+        let issues = meta.issues(&run.source_id, DAY, For::Person).await.unwrap();
+        let numbers: Vec<&str> = issues.iter().map(|i| i.number.as_str()).collect();
+        assert_eq!(numbers, ["1", "2", "3"], "both pages");
+        let d = meta
+            .details(&issues[0].source_id, For::Person)
+            .await
+            .unwrap();
+        assert_eq!(d.run.as_deref(), Some("metron:9"));
+        assert_eq!(d.credits, [("Fiona Staples".into(), "Artist".into())]);
+        assert!(d.tags.contains(&("character", "Marko".into())));
     }
 }

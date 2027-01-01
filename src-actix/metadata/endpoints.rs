@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::lane::For;
-use super::{DAY, Metadata, discover};
+use super::{DAY, Metadata, Source, discover};
 use crate::comics::filename::key;
 use crate::http_error::{Error, Result};
 use crate::library::catalog;
@@ -17,6 +17,8 @@ use crate::users::{self, Permission};
 #[derive(Deserialize)]
 struct SearchQuery {
     q: String,
+    /// "metron" to ask that one, whatever Comic Vine has.
+    source: Option<String>,
 }
 
 /// Runs of that name, best fits first.
@@ -27,15 +29,20 @@ async fn search(
     query: web::Query<SearchQuery>,
 ) -> Result<HttpResponse> {
     users::require(&req, Permission::LibraryManage).await?;
-    let q = query.into_inner().q;
-    let sources = meta.sources();
+    let SearchQuery { q, source } = query.into_inner();
+    let all = meta.sources();
+    let mut sources = all.clone();
     if sources.is_empty() {
         return Err(Error::BadRequest(
             "Add a Comic Vine key or a Metron account in the settings first".into(),
         ));
     }
-    let (mut found, mut failed) = (Vec::new(), None);
+    if source.as_deref() == Some("metron") {
+        sources.retain(|s| *s == Source::Metron);
+    }
+    let (mut found, mut failed, mut asked) = (Vec::new(), None, None);
     for source in sources {
+        asked = Some(source);
         match meta.search_runs(source, &q, For::Person).await {
             Ok(f) => found.extend(f),
             Err(e) => failed = Some(e),
@@ -67,7 +74,8 @@ async fn search(
                 .collect()
         })
         .await?;
-    Ok(HttpResponse::Ok().json(out))
+    let other = asked == Some(Source::ComicVine) && all.contains(&Source::Metron);
+    Ok(HttpResponse::Ok().json(json!({ "runs": out, "metron": other })))
 }
 
 #[derive(Deserialize)]
@@ -175,7 +183,10 @@ async fn forget(meta: &Metadata, id: i64) -> Result<()> {
                 [id],
             )?;
             tx.execute(
-                "UPDATE issues SET source_id = NULL, title = NULL, description = NULL, cover_url = NULL, store_date = NULL, detailed_at = NULL
+                "UPDATE issues SET source_id = NULL, cover_url = NULL, detailed_at = NULL,
+                    title = CASE WHEN instr(edited, ',title,') THEN title END,
+                    description = CASE WHEN instr(edited, ',description,') THEN description END,
+                    store_date = CASE WHEN instr(edited, ',store_date,') THEN store_date END
                  WHERE run_id = ?1 AND source_id IS NOT NULL",
                 [id],
             )?;

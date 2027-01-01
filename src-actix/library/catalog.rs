@@ -527,11 +527,11 @@ async fn get_issue(
             let Some(card) = cards(c, user.id, "WHERE i.id = ?2", &[&id])?.pop() else {
                 return Ok(None);
             };
-            let (description, rtl, publisher): (Option<String>, bool, Option<String>) = c.query_row(
-                "SELECT i.description, s.right_to_left, COALESCE(r.publisher, s.publisher) FROM issues i
+            let (description, rtl, publisher, edited, matched): (Option<String>, bool, Option<String>, bool, bool) = c.query_row(
+                "SELECT i.description, s.right_to_left, COALESCE(r.publisher, s.publisher), i.edited <> '', r.source_id IS NOT NULL FROM issues i
                  JOIN runs r ON r.id = i.run_id JOIN series s ON s.id = r.series_id WHERE i.id = ?1",
                 [id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )?;
             let manage = user.may(users::Permission::LibraryManage);
             let files: Vec<Value> = c
@@ -568,7 +568,7 @@ async fn get_issue(
             let people = people(c, "i.id = ?1", id, 40)?;
             Ok(Some(json!({
                 "issue": card, "description": description, "right_to_left": rtl, "publisher": publisher,
-                "files": files, "tags": tags, "people": people, "next": next, "previous": previous,
+                "edited": edited, "matched": matched, "files": files, "tags": tags, "people": people, "next": next, "previous": previous,
             })))
         })
         .await?
