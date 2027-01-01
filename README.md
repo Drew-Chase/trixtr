@@ -47,6 +47,14 @@ docker run -d --name trixtr -p 3699:3699 -v trixtr-config:/config -v /path/to/co
 
 It runs as user 568. That user needs to be able to read your comics, and to write to their folder if Trixtr should organize or download into it. Choose another user with `--user`.
 
+| Folder in the container | Holds |
+|---|---|
+| `/config` | Settings, the database, pictures and logs. Keep this one, or everything is lost with the container |
+| `/comics` | Your comics. Add it as a library in the settings. Any name works, and you can add more than one |
+| `/downloads` | Optional. Downloads go to `/config/downloads` unless you choose folders in the downloader's settings |
+
+On TrueNAS, add these as host paths, such as `/mnt/tank/trixtr` for `/config`, and give the `apps` user (568) the Modify permission on them.
+
 ### From source
 
 You need Rust 1.92 or newer, Node.js, [pnpm](https://pnpm.io) and [just](https://just.systems).
