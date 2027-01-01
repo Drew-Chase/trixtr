@@ -50,7 +50,10 @@ fn part(text: &str) -> String {
         out = out.chars().take(110).collect();
     }
     // Windows drops dots and spaces at the end, and keeps some names to itself
-    let out = out.trim_end_matches(['.', ' ']).trim_start_matches(['.', ' ']).to_string();
+    let out = out
+        .trim_end_matches(['.', ' '])
+        .trim_start_matches(['.', ' '])
+        .to_string();
     let stem = out.split('.').next().unwrap_or("").to_uppercase();
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || (stem.len() == 4
@@ -106,7 +109,10 @@ impl Naming {
         };
         let run = with_year(&self.series, self.run_year);
         let numbered = |width| {
-            if self.number.contains(|c: char| c.is_ascii_digit() || c == '½') {
+            if self
+                .number
+                .contains(|c: char| c.is_ascii_digit() || c == '½')
+            {
                 format!("#{}", padded(&self.number, width))
             } else {
                 self.number.clone()
@@ -121,7 +127,9 @@ impl Naming {
                 }
                 match &self.title {
                     Some(t) if !t.eq_ignore_ascii_case(&self.series) => name += &format!(" - {t}"),
-                    None if !number && year_of(&self.number).is_none() => name += &format!(" - {}", self.number),
+                    None if !number && year_of(&self.number).is_none() => {
+                        name += &format!(" - {}", self.number)
+                    }
                     // The word keeps it a book to whoever reads the name
                     _ if !number => name += " TPB",
                     _ => {}
@@ -132,16 +140,26 @@ impl Naming {
             "special" => (run.clone(), format!("{run} Special {}", numbered(1))),
             _ => (run.clone(), format!("{run} {}", numbered(3))),
         };
-        PathBuf::from(publisher).join(part(&folder)).join(part(&file))
+        PathBuf::from(publisher)
+            .join(part(&folder))
+            .join(part(&file))
     }
 }
 
 /// `base` with its extension, or with " (2)" and so on when that is taken.
 fn free_name(base: &Path, ext: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
-    let name = base.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let name = base
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
     (1..)
         .map(|n| {
-            let suffix = if n == 1 { String::new() } else { format!(" ({n})") };
+            let suffix = if n == 1 {
+                String::new()
+            } else {
+                format!(" ({n})")
+            };
             base.with_file_name(format!("{name}{suffix}.{ext}"))
         })
         .find(|p| !taken(p))
@@ -164,7 +182,10 @@ fn digest(path: &Path) -> std::io::Result<Vec<u8>> {
 fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut source = std::fs::File::open(from)?;
     let modified = source.metadata()?.modified().ok();
-    let mut target = std::fs::File::options().write(true).create_new(true).open(to)?;
+    let mut target = std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(to)?;
     let result = (|| {
         let mut hash = Sha256::new();
         let mut buf = vec![0u8; 1 << 20];
@@ -197,7 +218,10 @@ fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
 /// and whole, the old one stays.
 pub fn safe_move(from: &Path, to: &Path) -> std::io::Result<()> {
     if !from.is_file() {
-        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "the file isn't there any more"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "the file isn't there any more",
+        ));
     }
     if to.exists() {
         // Another spelling of the same name, where case doesn't count
@@ -208,7 +232,10 @@ pub fn safe_move(from: &Path, to: &Path) -> std::io::Result<()> {
         {
             return std::fs::rename(from, to);
         }
-        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "a file of that name is there already"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "a file of that name is there already",
+        ));
     }
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent)?;
@@ -266,12 +293,28 @@ fn plan(c: &Connection, library: i64, root: &Path) -> rusqlite::Result<Vec<Move>
         };
         let (path, base) = (PathBuf::from(path), root.join(naming.path()));
         // "… (2)" is as right as "…" when two files are one issue
-        let stem = |p: &Path| p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        let (have, want) = (stem(&path), base.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        let stem = |p: &Path| {
+            p.file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        };
+        let (have, want) = (
+            stem(&path),
+            base.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+        );
         let copy = have.strip_prefix(&want).is_some_and(|rest| {
-            rest.is_empty() || (rest.starts_with(" (") && rest.ends_with(')') && rest[2..rest.len() - 1].parse::<u8>().is_ok())
+            rest.is_empty()
+                || (rest.starts_with(" (")
+                    && rest.ends_with(')')
+                    && rest[2..rest.len() - 1].parse::<u8>().is_ok())
         });
-        let right_ext = path.extension().is_some_and(|e| e.to_string_lossy() == format);
+        let right_ext = path
+            .extension()
+            .is_some_and(|e| e.to_string_lossy() == format);
         if path.parent() == base.parent() && copy && right_ext {
             taken.insert(lower(&path));
             continue;
@@ -284,7 +327,8 @@ fn plan(c: &Connection, library: i64, root: &Path) -> rusqlite::Result<Vec<Move>
         .map(|(id, path, base, format)| {
             let to = free_name(&base, &format, |p| {
                 let name = lower(p);
-                taken.contains(&name) || (name != lower(&path) && (moving.contains(&name) || p.exists()))
+                taken.contains(&name)
+                    || (name != lower(&path) && (moving.contains(&name) || p.exists()))
             });
             taken.insert(lower(&to));
             Move {
@@ -299,7 +343,12 @@ fn plan(c: &Connection, library: i64, root: &Path) -> rusqlite::Result<Vec<Move>
 impl Library {
     async fn root(&self, id: i64) -> Result<PathBuf> {
         self.db
-            .read(move |c| c.query_row("SELECT path FROM libraries WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional())
+            .read(move |c| {
+                c.query_row("SELECT path FROM libraries WHERE id = ?1", [id], |r| {
+                    r.get::<_, String>(0)
+                })
+                .optional()
+            })
             .await?
             .map(PathBuf::from)
             .ok_or_else(|| Error::NotFound("No such library folder".into()))
@@ -390,7 +439,11 @@ impl Library {
         }
         let roots: Vec<PathBuf> = self
             .db
-            .read(|c| c.prepare("SELECT path FROM libraries")?.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>())
+            .read(|c| {
+                c.prepare("SELECT path FROM libraries")?
+                    .query_map([], |r| r.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
             .await?
             .into_iter()
             .map(PathBuf::from)
@@ -410,9 +463,15 @@ impl Library {
                 .write(move |c| {
                     let tx = c.transaction()?;
                     if let Some(file) = file {
-                        tx.execute("UPDATE files SET path = ?2 WHERE id = ?1", params![file, from])?;
+                        tx.execute(
+                            "UPDATE files SET path = ?2 WHERE id = ?1",
+                            params![file, from],
+                        )?;
                     }
-                    tx.execute("UPDATE file_moves SET undone_at = ?2 WHERE id = ?1", [id, now()])?;
+                    tx.execute(
+                        "UPDATE file_moves SET undone_at = ?2 WHERE id = ?1",
+                        [id, now()],
+                    )?;
                     tx.commit()
                 })
                 .await?;
@@ -432,7 +491,11 @@ struct PlanQuery {
 
 /// What would move where. Nothing moves yet.
 #[get("/organize")]
-async fn preview(req: HttpRequest, lib: web::Data<Library>, q: web::Query<PlanQuery>) -> Result<HttpResponse> {
+async fn preview(
+    req: HttpRequest,
+    lib: web::Data<Library>,
+    q: web::Query<PlanQuery>,
+) -> Result<HttpResponse> {
     users::require(&req, Permission::LibraryManage).await?;
     let (root, moves) = lib.organize_plan(q.library).await?;
     Ok(HttpResponse::Ok().json(json!({ "root": root.to_string_lossy(), "moves": moves })))
@@ -445,7 +508,11 @@ struct Approved {
 }
 
 #[post("/organize")]
-async fn apply(req: HttpRequest, lib: web::Data<Library>, body: web::Json<Approved>) -> Result<HttpResponse> {
+async fn apply(
+    req: HttpRequest,
+    lib: web::Data<Library>,
+    body: web::Json<Approved>,
+) -> Result<HttpResponse> {
     users::require(&req, Permission::LibraryManage).await?;
     let (lib, body) = (lib.get_ref().clone(), body.into_inner());
     // On its own, so that closing the page doesn't stop it halfway
@@ -474,7 +541,11 @@ async fn history(req: HttpRequest, lib: web::Data<Library>) -> Result<HttpRespon
 }
 
 #[post("/organize/{batch}/undo")]
-async fn undo_route(req: HttpRequest, lib: web::Data<Library>, batch: web::Path<String>) -> Result<HttpResponse> {
+async fn undo_route(
+    req: HttpRequest,
+    lib: web::Data<Library>,
+    batch: web::Path<String>,
+) -> Result<HttpResponse> {
     users::require(&req, Permission::LibraryManage).await?;
     let (lib, batch) = (lib.get_ref().clone(), batch.into_inner());
     let done = actix_web::rt::spawn(async move { lib.undo(batch).await });
@@ -482,7 +553,10 @@ async fn undo_route(req: HttpRequest, lib: web::Data<Library>, batch: web::Path<
 }
 
 pub fn configure(cfg: &mut web::ServiceConfig) {
-    cfg.service(preview).service(apply).service(history).service(undo_route);
+    cfg.service(preview)
+        .service(apply)
+        .service(history)
+        .service(undo_route);
 }
 
 #[cfg(test)]
@@ -512,16 +586,37 @@ mod tests {
             ..naming("collected", "1")
         };
         for (n, want) in [
-            (naming("issue", "7"), "DC Comics/Batman (2016)/Batman (2016) #007"),
-            (naming("issue", "1.5"), "DC Comics/Batman (2016)/Batman (2016) #001.5"),
-            (naming("issue", "-1"), "DC Comics/Batman (2016)/Batman (2016) #-001"),
-            (naming("annual", "2"), "DC Comics/Batman (2016)/Batman (2016) Annual #2"),
-            (book, "DC Comics/Batman - Off-World/Batman - Off-World Vol. 01 - What-If (2018)"),
+            (
+                naming("issue", "7"),
+                "DC Comics/Batman (2016)/Batman (2016) #007",
+            ),
+            (
+                naming("issue", "1.5"),
+                "DC Comics/Batman (2016)/Batman (2016) #001.5",
+            ),
+            (
+                naming("issue", "-1"),
+                "DC Comics/Batman (2016)/Batman (2016) #-001",
+            ),
+            (
+                naming("annual", "2"),
+                "DC Comics/Batman (2016)/Batman (2016) Annual #2",
+            ),
+            (
+                book,
+                "DC Comics/Batman - Off-World/Batman - Off-World Vol. 01 - What-If (2018)",
+            ),
         ] {
             let path = n.path();
             assert_eq!(path.to_string_lossy().replace('\\', "/"), want);
             let root = Path::new("/comics");
-            let back = parse_path(&root.join(&path).with_file_name(format!("{}.cbz", path.file_name().unwrap().to_string_lossy())), root);
+            let back = parse_path(
+                &root.join(&path).with_file_name(format!(
+                    "{}.cbz",
+                    path.file_name().unwrap().to_string_lossy()
+                )),
+                root,
+            );
             assert_eq!(key(&back.series), key(&n.series), "{back:?}");
             assert_eq!(back.kind.as_str(), n.kind, "{back:?}");
             assert_eq!(back.number.as_deref(), Some(n.number.as_str()), "{back:?}");
@@ -546,7 +641,11 @@ mod tests {
         // Only the case changes
         let c = t.0.join("new/B.cbz");
         safe_move(&b, &c).unwrap();
-        let names: Vec<String> = std::fs::read_dir(t.0.join("new")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = std::fs::read_dir(t.0.join("new"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(names, ["B.cbz"]);
         // Across drives it is a checked copy, which doesn't replace either
         assert!(copy_checked(&a, &c).is_err());
@@ -560,7 +659,13 @@ mod tests {
             .into_iter()
             .flatten()
             .filter(|e| e.file_type().is_file())
-            .map(|e| e.path().strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"))
+            .map(|e| {
+                e.path()
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
             .collect();
         all.sort();
         all
@@ -592,7 +697,12 @@ mod tests {
         assert_eq!(done["problems"].as_array().unwrap().len(), 1);
         assert_eq!(
             tree(&root),
-            ["Other/Saga/Saga #001 (2).cbz", "Other/Saga/Saga #001.cbz", "Saga 002 (2012).cbz", "new stuff/notes.txt"]
+            [
+                "Other/Saga/Saga #001 (2).cbz",
+                "Other/Saga/Saga #001.cbz",
+                "Saga 002 (2012).cbz",
+                "new stuff/notes.txt"
+            ]
         );
         assert!(!root.join("new stuff/old").exists(), "left empty");
         // In order now, and a scan has nothing to learn

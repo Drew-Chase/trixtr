@@ -7,6 +7,7 @@ use serde_json::json;
 use tracing::*;
 use vite_actix::start_vite_server;
 
+mod acquire;
 mod auth;
 mod comics;
 mod config;
@@ -61,6 +62,16 @@ pub async fn run() -> Result<()> {
     let metadata = metadata::Metadata::new(config.clone(), db.clone(), library.clone());
     actix_web::rt::spawn(metadata.clone().run_matching());
     usenet.start().await?;
+    let acquire = acquire::Acquire::new(
+        config.clone(),
+        db.clone(),
+        library.clone(),
+        indexers.clone(),
+        usenet.clone(),
+    );
+    actix_web::rt::spawn(acquire.clone().run_feed());
+    actix_web::rt::spawn(acquire.clone().run_backlog());
+    actix_web::rt::spawn(acquire.clone().run_imports());
     actix_web::rt::spawn(tasks::run_db_maintenance(db.clone()));
 
     let server =
@@ -86,6 +97,7 @@ pub async fn run() -> Result<()> {
                 .app_data(web::Data::new(indexers.clone()))
                 .app_data(web::Data::new(library.clone()))
                 .app_data(web::Data::new(metadata.clone()))
+                .app_data(web::Data::new(acquire.clone()))
                 .service(
                     web::scope("api")
                         .wrap(middleware::from_fn(auth::session::require_session))
@@ -97,6 +109,7 @@ pub async fn run() -> Result<()> {
                         .configure(library::manage::configure)
                         .configure(library::organize::configure)
                         .configure(metadata::endpoints::configure)
+                        .configure(acquire::endpoints::configure)
                         .configure(usenet::configure)
                         .configure(indexers::configure),
                 )
