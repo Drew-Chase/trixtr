@@ -100,6 +100,12 @@ impl Naming {
         .optional()
     }
 
+    /// Without the year its run began, two runs would share a folder, and the
+    /// new name would say less than the old one may.
+    fn unsure(&self) -> bool {
+        self.kind != "collected" && self.run_year.is_none()
+    }
+
     /// Its place under a library's folder, without the extension.
     pub fn path(&self) -> PathBuf {
         let publisher = part(self.publisher.as_deref().unwrap_or("Other"));
@@ -291,6 +297,9 @@ fn plan(c: &Connection, library: i64, root: &Path) -> rusqlite::Result<Vec<Move>
         let Some(naming) = Naming::of_issue(c, issue)? else {
             continue;
         };
+        if naming.unsure() {
+            continue;
+        }
         let (path, base) = (PathBuf::from(path), root.join(naming.path()));
         // "… (2)" is as right as "…" when two files are one issue
         let stem = |p: &Path| {
@@ -498,7 +507,21 @@ async fn preview(
 ) -> Result<HttpResponse> {
     users::require(&req, Permission::LibraryManage).await?;
     let (root, moves) = lib.organize_plan(q.library).await?;
-    Ok(HttpResponse::Ok().json(json!({ "root": root.to_string_lossy(), "moves": moves })))
+    let library = q.library;
+    // Left alone until someone says which run they are
+    let unsure: i64 = lib
+        .db
+        .read(move |c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM files f JOIN issues i ON i.id = f.issue_id JOIN runs r ON r.id = i.run_id
+                 WHERE f.library_id = ?1 AND f.state = 'ok' AND i.kind <> 'collected' AND r.year IS NULL",
+                [library],
+                |r| r.get(0),
+            )
+        })
+        .await?;
+    Ok(HttpResponse::Ok()
+        .json(json!({ "root": root.to_string_lossy(), "moves": moves, "unsure": unsure })))
 }
 
 #[derive(Deserialize)]
@@ -684,6 +707,14 @@ mod tests {
         std::fs::write(root.join("new stuff/notes.txt"), b"keep").unwrap();
         lib.scan(id).await.unwrap();
         let before = tree(&root);
+        assert!(
+            lib.organize_plan(id).await.unwrap().1.is_empty(),
+            "no one knows which Saga this is"
+        );
+        lib.db
+            .write(|c| c.execute("UPDATE runs SET year = 2012", []))
+            .await
+            .unwrap();
         let (_, mut moves) = lib.organize_plan(id).await.unwrap();
         assert_eq!(moves.len(), 3, "{moves:?}");
         // One wasn't approved, and one was tampered with
@@ -698,8 +729,8 @@ mod tests {
         assert_eq!(
             tree(&root),
             [
-                "Other/Saga/Saga #001 (2).cbz",
-                "Other/Saga/Saga #001.cbz",
+                "Other/Saga (2012)/Saga (2012) #001 (2).cbz",
+                "Other/Saga (2012)/Saga (2012) #001.cbz",
                 "Saga 002 (2012).cbz",
                 "new stuff/notes.txt"
             ]
