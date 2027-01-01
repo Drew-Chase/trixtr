@@ -1,0 +1,272 @@
+# A pushed tag such as v0.1.0 builds Trixtr for Windows and Linux, pushes the Docker image, and publishes a GitHub
+# release with the downloads and an empty changelog, which is written afterwards. The release comes last, so nobody
+# hears of a version that isn't all there. A tag with a "-", such as v0.2.0-beta.1, becomes a preview: nobody is
+# updated to it, and the "latest" image stays as it is.
+#
+# Started by hand (Actions > Release > Run workflow), it builds and tries everything but publishes nothing.
+#
+# src-actix/update and packaging/linux/installer.sh look for these names:
+#   trixtr-v<version>-windows-x86_64-setup.exe, -setup.msi and -portable.zip
+#   trixtr-v<version>-linux-<x86_64 or aarch64>-portable.tar.gz
+#   installer.sh, SHA256SUMS.txt
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      preview: ${{ steps.version.outputs.preview }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          [ "$version" = "$(jq -r .version package.json)" ] || { echo "::error::Cargo.toml and package.json have different versions"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but the code says $version"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo preview=true ;; *) echo preview=false ;; esac >> "$GITHUB_OUTPUT"
+
+  frontend:
+    name: Interface
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:frontend
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wwwroot
+          path: target/wwwroot
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    name: Tests
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  windows:
+    name: Windows
+    needs: [version, frontend]
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: wwwroot
+          path: target/wwwroot
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "8.0.x"
+      - name: Get WiX and NSIS
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis --yes --no-progress }
+      - run: cargo build --release --locked
+      - name: Package
+        shell: pwsh
+        run: ./packaging/windows/package.ps1
+      - name: Try the program
+        shell: pwsh
+        run: |
+          $env:TRIXTR_CONFIG_DIR = "$env:RUNNER_TEMP\config"
+          Expand-Archive (Get-Item dist\*-portable.zip) "$env:RUNNER_TEMP\portable"
+          $trixtr = Start-Process "$env:RUNNER_TEMP\portable\trixtr.exe" -PassThru
+          curl.exe -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3699/api/health
+          if ($LASTEXITCODE -ne 0) { throw "Trixtr doesn't answer" }
+          Stop-Process $trixtr
+      - name: Try the installers
+        shell: pwsh
+        run: |
+          $program = "$env:LOCALAPPDATA\Programs\Trixtr\trixtr.exe"
+          $version = "trixtr ${{ needs.version.outputs.version }}"
+          function Run($file, $options) {
+            $p = Start-Process $file -ArgumentList $options -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "$file $options ended with $($p.ExitCode)" }
+          }
+          Run (Get-Item dist\*-setup.exe).FullName "/S"
+          if ((& $program --version) -ne $version) { throw "setup.exe didn't install $version" }
+          if ((Get-ItemProperty HKCU:\Software\Trixtr).InstalledBy -ne "setup") { throw "setup.exe didn't say so" }
+          Run "$env:LOCALAPPDATA\Programs\Trixtr\uninstall.exe" "/S"
+          for ($i = 0; (Test-Path $program) -and $i -lt 30; $i++) { Start-Sleep 1 }
+          if (Test-Path $program) { throw "setup.exe's uninstaller left the program" }
+
+          $msi = (Get-Item dist\*-setup.msi).FullName
+          Run msiexec.exe "/i `"$msi`" /qn /norestart"
+          if ((& $program --version) -ne $version) { throw "setup.msi didn't install $version" }
+          if ((Get-ItemProperty HKCU:\Software\Trixtr).InstalledBy -ne "msi") { throw "setup.msi didn't say so" }
+          Run msiexec.exe "/x `"$msi`" /qn /norestart"
+          if (Test-Path $program) { throw "setup.msi left the program" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: [version, frontend]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Not older: the ONNX Runtime needs glibc 2.38
+          - arch: x86_64
+            os: ubuntu-24.04
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    env:
+      NAME: trixtr-v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: wwwroot
+          path: target/wwwroot
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - name: Package
+        run: |
+          mkdir -p dist "target/package/$NAME"
+          cp target/release/trixtr LICENSE "target/package/$NAME/"
+          strip "target/package/$NAME/trixtr"
+          tar -C target/package --owner=0 --group=0 -czf "dist/$NAME-linux-${{ matrix.arch }}-portable.tar.gz" "$NAME"
+      - name: Try the program
+        run: |
+          program="target/package/$NAME/trixtr"
+          [ "$("$program" --version)" = "trixtr ${{ needs.version.outputs.version }}" ]
+          TRIXTR_CONFIG_DIR="$RUNNER_TEMP/config" "$program" &
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3699/api/health
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  docker:
+    name: Docker
+    needs: [version, test, windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/drew-chase/trixtr
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-linux-*
+          path: dist
+          merge-multiple: true
+      - name: Put the programs where the Dockerfile's server stage would
+        run: |
+          for pair in x86_64:amd64 aarch64:arm64; do
+            mkdir -p "target/server/out/${pair#*:}"
+            tar -xzf "dist/trixtr-v$VERSION-linux-${pair%:*}-portable.tar.gz" -C "target/server/out/${pair#*:}" --strip-components=1
+          done
+          tags="$IMAGE:$VERSION"
+          if [ "${{ needs.version.outputs.preview }}" != true ]; then tags="$tags,$IMAGE:latest"; fi
+          echo "TAGS=$tags" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Build for this computer
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          build-contexts: server=target/server
+          load: true
+          tags: trixtr:try
+      - name: Try the image
+        run: |
+          docker run -d --name try -p 3699:3699 trixtr:try
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3699/api/health
+          docker rm -f try
+      - uses: docker/login-action@v4
+        if: github.ref_type == 'tag'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build for all, and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          build-contexts: server=target/server
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.ref_type == 'tag' }}
+          tags: ${{ env.TAGS }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/Drew-Chase/trixtr
+            org.opencontainers.image.description=A comic book library you host yourself
+            org.opencontainers.image.licenses=GPL-3.0-or-later
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+
+  release:
+    name: GitHub release
+    needs: [version, docker]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Installer and checksums
+        run: |
+          cp packaging/linux/installer.sh dist/
+          cd dist
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS.txt"
+          mv "$RUNNER_TEMP/SHA256SUMS.txt" .
+          cat SHA256SUMS.txt
+      - name: Create the release with an empty changelog
+        if: github.ref_type == 'tag'
+        run: |
+          flags=(--latest)
+          if [ "${{ needs.version.outputs.preview }}" = true ]; then flags=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --notes "" "${flags[@]}"
