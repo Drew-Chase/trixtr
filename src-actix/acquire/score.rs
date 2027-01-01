@@ -63,6 +63,13 @@ impl Target {
         self.names.iter().any(|n| key(n) == k)
     }
 
+    /// What to ask for to see all of its run.
+    pub fn run_search(&self) -> Option<String> {
+        let first = self.searches().into_iter().next()?;
+        let (name, _) = first.rsplit_once(' ')?;
+        (self.kind == Kind::Issue && !name.trim().is_empty()).then(|| name.trim().to_string())
+    }
+
     /// What to ask an indexer for, the likeliest first.
     pub fn searches(&self) -> Vec<String> {
         let name: String = self

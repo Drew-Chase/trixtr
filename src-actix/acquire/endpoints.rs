@@ -53,6 +53,9 @@ async fn follow(
             Ok(known)
         })
         .await?;
+    if known == Some(true) {
+        a.start_looking();
+    }
     match known {
         Some(true) => Ok(HttpResponse::Ok().json(json!({ "success": true }))),
         Some(false) => Err(Error::BadRequest(
@@ -172,7 +175,7 @@ async fn releases(
         .target(id.into_inner())
         .await?
         .ok_or_else(|| Error::NotFound("No such issue".into()))?;
-    let found = a.look(&target, Purpose::Interactive).await;
+    let found = a.look(&target, Purpose::Interactive).await?;
     let out: Vec<Value> = found
         .into_iter()
         .map(|(release, judged)| json!({ "release": release, "judged": judged }))
@@ -204,6 +207,17 @@ async fn grab(
         )
         .await?;
     Ok(HttpResponse::Ok().json(json!({ "job": job })))
+}
+
+/// How getting the missing issues of a run goes.
+#[get("/runs/{id}/getting")]
+async fn getting(
+    req: HttpRequest,
+    a: web::Data<Acquire>,
+    id: web::Path<i64>,
+) -> Result<HttpResponse> {
+    users::current(&req)?;
+    Ok(HttpResponse::Ok().json(a.getting(id.into_inner()).await?))
 }
 
 /// How far each comic on its way is, for the bars below them.
@@ -386,6 +400,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .service(ignore)
         .service(releases)
         .service(grab)
+        .service(getting)
         .service(downloading)
         .service(review)
         .service(answer)

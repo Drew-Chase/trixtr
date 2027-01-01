@@ -13,6 +13,7 @@ pub mod import;
 pub mod score;
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -23,9 +24,9 @@ use crate::comics::filename::{key, parse_name};
 use crate::config::SharedConfig;
 use crate::config::models::FollowConfig;
 use crate::db::Db;
-use crate::http_error::Result;
+use crate::http_error::{Error, Result};
 use crate::indexers::newznab::{Query, SearchKind};
-use crate::indexers::{Indexers, Purpose, SearchResult};
+use crate::indexers::{IndexerOutcome, Indexers, Purpose, SearchResult};
 use crate::library::Library;
 use crate::library::store::now;
 use crate::usenet::Usenet;
@@ -33,6 +34,8 @@ use crate::usenet::queue::NewJob;
 use score::{Score, Target};
 
 const DAY: i64 = 86_400;
+/// Between the searches for issues that were just added.
+const BREATH: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 2000 });
 /// Releases below this aren't even worth asking about.
 const WORTH_ASKING: i64 = 50;
 
@@ -44,6 +47,10 @@ pub struct Acquire {
     pub(crate) library: Library,
     pub(crate) indexers: Indexers,
     pub(crate) usenet: Usenet,
+    /// Rung when there are issues nobody looked for yet.
+    added: Arc<tokio::sync::Notify>,
+    /// The issue being looked for right now.
+    looking: Arc<Mutex<Option<i64>>>,
 }
 
 /// What looking for an issue came to.
@@ -77,7 +84,10 @@ pub fn update_wanted(c: &Connection) -> rusqlite::Result<()> {
          SELECT i.id, ?1 FROM issues i JOIN follows f ON f.run_id = i.run_id
          WHERE i.kind = 'issue' AND i.source_id IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM files WHERE issue_id = i.id AND state = 'ok')
-           AND CASE WHEN i.store_date IS NOT NULL THEN i.store_date <= ?2 ELSE i.cover_date <= ?3 END
+           AND CASE WHEN i.store_date IS NOT NULL THEN i.store_date <= ?2
+                    WHEN i.cover_date IS NOT NULL THEN i.cover_date <= ?3
+                    -- Nobody noted when it came out, but the run is over
+                    ELSE f.backlog = 1 AND (SELECT ended FROM runs WHERE id = i.run_id) END
            AND (f.backlog = 1 OR COALESCE(i.store_date, i.cover_date) >= date(f.added_at, 'unixepoch', '-7 days'))
          ON CONFLICT DO NOTHING",
         params![now(), shop, cover],
@@ -87,6 +97,20 @@ pub fn update_wanted(c: &Connection) -> rusqlite::Result<()> {
         [],
     )?;
     Ok(())
+}
+
+/// An error when not a single indexer answered: then nothing is known about
+/// what there is.
+fn answered(outcomes: &[IndexerOutcome]) -> Result<()> {
+    if outcomes.iter().any(|o| o.status == "ok") {
+        return Ok(());
+    }
+    Err(Error::ServiceUnavailable(
+        outcomes
+            .iter()
+            .find_map(|o| Some(format!("{}: {}", o.name, o.message.as_ref()?)))
+            .unwrap_or_else(|| "No indexer could be searched".into()),
+    ))
 }
 
 impl Acquire {
@@ -103,6 +127,19 @@ impl Acquire {
             library,
             indexers,
             usenet,
+            added: Arc::default(),
+            looking: Arc::default(),
+        }
+    }
+
+    /// Look for what was just added, without waiting for its turn.
+    pub fn start_looking(&self) {
+        self.added.notify_one();
+    }
+
+    fn set_looking(&self, issue: Option<i64>) {
+        if let Ok(mut now) = self.looking.lock() {
+            *now = issue;
         }
     }
 
@@ -118,7 +155,12 @@ impl Acquire {
     }
 
     /// Ask the indexers for one issue, and judge what they have.
-    pub async fn look(&self, target: &Target, purpose: Purpose) -> Vec<(SearchResult, Score)> {
+    /// It fails when not one of them answered.
+    pub async fn look(
+        &self,
+        target: &Target,
+        purpose: Purpose,
+    ) -> Result<Vec<(SearchResult, Score)>> {
         let mut all: Vec<(SearchResult, Score)> = Vec::new();
         for q in target.searches() {
             let query = Query {
@@ -126,7 +168,8 @@ impl Acquire {
                 kind: Some(SearchKind::Search),
                 ..Default::default()
             };
-            let (results, _) = self.indexers.search(query, None, purpose).await;
+            let (results, outcomes) = self.indexers.search(query, None, purpose).await;
+            answered(&outcomes)?;
             for r in results {
                 if all.iter().any(|(a, _)| {
                     a.release.title == r.release.title && a.indexer_id == r.indexer_id
@@ -148,7 +191,7 @@ impl Acquire {
                 std::cmp::Reverse(r.release.grabs),
             )
         });
-        all
+        Ok(all)
     }
 
     /// Download a release for an issue, or for whatever it turns out to be.
@@ -301,11 +344,141 @@ impl Acquire {
             .await
     }
 
+    /// Followed issues nobody looked for yet, or whose download failed, the
+    /// first of each run first.
+    async fn fresh(&self, run: Option<i64>) -> Result<Vec<(i64, i64)>> {
+        self.db
+            .read(move |c| {
+                c.prepare(
+                    "SELECT w.issue_id, i.run_id FROM wanted w JOIN issues i ON i.id = w.issue_id
+                     WHERE w.state = 'wanted' AND w.searched_at IS NULL AND (?1 IS NULL OR i.run_id = ?1)
+                       AND NOT EXISTS (SELECT 1 FROM candidates WHERE issue_id = w.issue_id AND state = 'waiting')
+                     ORDER BY w.added_at DESC, i.run_id, i.sort, i.id",
+                )?
+                .query_map([run], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+            })
+            .await
+    }
+
+    /// One search by name can have many of a run's issues, which then need
+    /// none of their own. Returns how many are downloading.
+    async fn get_together(&self, run: i64) -> Result<usize> {
+        let ids = self.fresh(Some(run)).await?;
+        if ids.len() < 3 {
+            return Ok(0);
+        }
+        let targets: Vec<Target> = self
+            .db
+            .read(move |c| {
+                ids.into_iter()
+                    .filter_map(|(id, _)| Target::load(c, id).transpose())
+                    .collect()
+            })
+            .await?;
+        let Some(name) = targets.first().and_then(Target::run_search) else {
+            return Ok(0);
+        };
+        let query = Query {
+            q: Some(name),
+            kind: Some(SearchKind::Search),
+            ..Default::default()
+        };
+        let (results, outcomes) = self.indexers.search(query, None, Purpose::Automatic).await;
+        answered(&outcomes)?;
+        let sure = self.settings().auto_score;
+        let mut grabbed = 0;
+        for t in &targets {
+            let found: Vec<(SearchResult, Score)> = results
+                .iter()
+                .map(|r| (r, score::judge(t, &r.release.title, r.release.size)))
+                .filter(|(_, s)| s.rejected.is_none() && s.score >= sure)
+                .map(|(r, s)| (r.clone(), s))
+                .collect();
+            if found.is_empty() {
+                continue;
+            }
+            if matches!(self.consider(t.issue, found).await?, Found::Grabbed { .. }) {
+                grabbed += 1;
+            }
+        }
+        Ok(grabbed)
+    }
+
+    /// Look for everything that was just added, one after the other. Stops
+    /// when the indexers have had enough; the rest is tried again later.
+    pub async fn get_fresh(&self) -> Result<usize> {
+        let mut grabbed = 0;
+        let mut together = std::collections::HashSet::new();
+        while let Some((issue, run)) = self.fresh(None).await?.first().copied() {
+            self.set_looking(Some(issue));
+            if together.insert(run) {
+                grabbed += self.get_together(run).await?;
+                // It may have been among them
+                continue;
+            }
+            if matches!(self.get(issue).await?, Found::Grabbed { .. }) {
+                grabbed += 1;
+            }
+            tokio::time::sleep(BREATH).await;
+        }
+        Ok(grabbed)
+    }
+
+    /// How getting each wanted issue of a run goes, and what is in the way.
+    pub async fn getting(&self, run: i64) -> Result<Value> {
+        let looking = self.looking.lock().ok().and_then(|l| *l);
+        let rows: Vec<(i64, String, bool, bool)> = self
+            .db
+            .read(move |c| {
+                c.prepare(
+                    "SELECT w.issue_id, w.state, w.searched_at IS NULL,
+                            EXISTS (SELECT 1 FROM candidates WHERE issue_id = w.issue_id AND state = 'waiting')
+                     FROM wanted w JOIN issues i ON i.id = w.issue_id WHERE i.run_id = ?1",
+                )?
+                .query_map([run], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .collect()
+            })
+            .await?;
+        let issues: serde_json::Map<String, Value> = rows
+            .into_iter()
+            .map(|(id, state, fresh, asking)| {
+                let now = match state.as_str() {
+                    "wanted" if asking => "asking",
+                    "wanted" if looking == Some(id) => "searching",
+                    "wanted" if fresh => "queued",
+                    "wanted" => "notfound",
+                    other => other,
+                };
+                (id.to_string(), now.into())
+            })
+            .collect();
+        let usenet = self
+            .config
+            .read()
+            .is_ok_and(|c| c.usenet.enabled && c.usenet.servers.iter().any(|s| s.enabled));
+        let indexers = self.indexers.list();
+        let problem = if !usenet {
+            Some("the downloader isn't set up")
+        } else if indexers.iter().all(|i| !i.enabled) {
+            Some("there is no indexer to search")
+        } else if indexers.iter().all(|i| !i.enabled || !i.enable_automatic) {
+            Some("no indexer may be searched automatically")
+        } else if self.settings().daily_searches == 0 {
+            Some("searching for missing issues is turned off")
+        } else {
+            None
+        };
+        Ok(json!({ "issues": issues, "problem": problem }))
+    }
+
     /// Search for one issue now, and take what is surely it.
     pub async fn get(&self, issue: i64) -> Result<Found> {
         let Some(target) = self.target(issue).await? else {
             return Ok(Found::Nothing);
         };
+        // Counts only when someone answered
+        let found = self.look(&target, Purpose::Automatic).await?;
         self.db
             .write(move |c| {
                 c.execute(
@@ -317,7 +490,6 @@ impl Acquire {
                 .map(|_| ())
             })
             .await?;
-        let found = self.look(&target, Purpose::Automatic).await;
         self.consider(issue, found).await
     }
 
@@ -382,8 +554,8 @@ impl Acquire {
                 c.query_row(
                     "SELECT issue_id FROM wanted WHERE state = 'wanted'
                        AND NOT EXISTS (SELECT 1 FROM candidates WHERE issue_id = wanted.issue_id AND state = 'waiting')
-                       AND COALESCE(searched_at, 0) < ?1 - ?2 * CASE WHEN searches < 2 THEN 1 WHEN searches < 4 THEN 3 WHEN searches < 7 THEN 7 ELSE 30 END
-                     ORDER BY searched_at IS NOT NULL, searched_at, added_at DESC, issue_id LIMIT 1",
+                       AND searched_at < ?1 - ?2 * CASE WHEN searches < 2 THEN 1 WHEN searches < 4 THEN 3 WHEN searches < 7 THEN 7 ELSE 30 END
+                     ORDER BY searched_at, added_at DESC, issue_id LIMIT 1",
                     [now(), DAY],
                     |r| r.get(0),
                 )
@@ -416,14 +588,17 @@ impl Acquire {
         let task = crate::tasks::register(
             "backlog",
             "Missing issues",
-            "Searches for one missing issue at a time, spread over the day",
+            "Searches for newly added issues right away, and again for those not found, spread over the day",
             true,
         );
         loop {
             let daily = self.settings().daily_searches;
             task.set_off(daily == 0);
             let pause = DAY as u64 / u64::from(daily.clamp(1, 1000));
-            task.wait(Duration::from_secs(pause)).await;
+            tokio::select! {
+                _ = task.wait(Duration::from_secs(pause)) => {}
+                _ = self.added.notified() => {}
+            }
             if self.settings().daily_searches == 0
                 || self
                     .indexers
@@ -436,12 +611,20 @@ impl Acquire {
             let mut run = task.start();
             let result = async {
                 self.db.write(|c| update_wanted(c)).await?;
+                let n = self.get_fresh().await?;
+                if n > 0 {
+                    task.note(format!("Downloading {n} issues that were just added"));
+                }
                 match self.next_search().await? {
-                    Some(issue) => self.get(issue).await,
+                    Some(issue) => {
+                        self.set_looking(Some(issue));
+                        self.get(issue).await
+                    }
                     None => Ok(Found::Nothing),
                 }
             }
             .await;
+            self.set_looking(None);
             match result {
                 Ok(Found::Grabbed { title }) => task.note(format!("Downloading {title}")),
                 Ok(_) => {}

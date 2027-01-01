@@ -229,7 +229,9 @@ impl Acquire {
                 tx.execute("UPDATE candidates SET state = 'rejected' WHERE issue_id = ?1 AND title = ?2", params![issue, title])?;
                 tx.commit()
             })
-            .await
+            .await?;
+        self.start_looking();
+        Ok(())
     }
 
     /// File what a download brought. Returns how many comics.
@@ -671,8 +673,9 @@ mod tests {
             .await;
         let item = |title: &str| {
             format!(
-                r#"<item><title>{title}</title><guid>{title}</guid><link>{0}/nzb</link><enclosure url="{0}/nzb" length="60000000" type="application/x-nzb"/></item>"#,
-                server.uri()
+                r#"<item><title>{title}</title><guid>{title}</guid><link>{0}/nzb?{1}</link><enclosure url="{0}/nzb?{1}" length="60000000" type="application/x-nzb"/></item>"#,
+                server.uri(),
+                key(title)
             )
         };
         let rss = |items: String| {
@@ -690,11 +693,15 @@ mod tests {
             .mount(&server)
             .await;
         Mock::given(path("/nzb"))
-            .respond_with(ResponseTemplate::new(200).set_body_string(
-                r#"<?xml version="1.0"?><nzb xmlns="http://www.newzbin.com/DTD/2003/nzb"><file poster="p" date="1" subject="&quot;a.cbz&quot; yEnc (1/1)">
-                   <groups><group>alt.test</group></groups><segments><segment bytes="100" number="1">x@y</segment></segments></file></nzb>"#,
-            ))
-            .expect(1)
+            .respond_with(|r: &wiremock::Request| {
+                // The same NZB twice would be refused
+                ResponseTemplate::new(200).set_body_string(format!(
+                    r#"<?xml version="1.0"?><nzb xmlns="http://www.newzbin.com/DTD/2003/nzb"><file poster="p" date="1" subject="&quot;a.cbz&quot; yEnc (1/1)">
+                       <groups><group>alt.test</group></groups><segments><segment bytes="100" number="1">{}@y</segment></segments></file></nzb>"#,
+                    r.url.query().unwrap_or_default()
+                ))
+            })
+            .expect(4)
             .mount(&server)
             .await;
         a.db.write(|c| {
@@ -731,6 +738,53 @@ mod tests {
         assert_eq!(on_its_way.len(), 1);
         assert_eq!(on_its_way[0]["issue"], 1);
         assert_eq!(on_its_way[0]["progress"], 0.0);
+        // Nobody has to ask for the next ones: added together, one search by
+        // name finds what it can, and the rest is looked for one by one
+        Mock::given(query_param("q", "Batman"))
+            .respond_with(rss(
+                item("Batman 004 (2016) (Digital)") + &item("Batman 005 (2016) (Digital)")
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(query_param("q", "Batman 006"))
+            .respond_with(ResponseTemplate::new(500))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        Mock::given(query_param("q", "Batman 006"))
+            .respond_with(rss(item("Batman 006 (2016) (Digital)")))
+            .mount(&server)
+            .await;
+        a.db.write(|c| {
+            c.execute_batch(
+                "INSERT INTO issues (id, run_id, number, sort, store_date, source_id, created_at) VALUES
+                    (4, 1, '4', 4, '2016-08-01', 'cv:34', 0), (5, 1, '5', 5, '2016-08-15', 'cv:35', 0), (6, 1, '6', 6, '2016-09-01', 'cv:36', 0);",
+            )?;
+            update_wanted(c)
+        })
+        .await
+        .unwrap();
+        assert_eq!(a.getting(1).await.unwrap()["issues"]["6"], "queued");
+        assert!(a.get_fresh().await.is_err(), "the indexer broke down");
+        let now = a.getting(1).await.unwrap()["issues"].clone();
+        assert_eq!(
+            now,
+            serde_json::json!({ "1": "downloading", "2": "asking", "4": "downloading", "5": "downloading",
+                                "6": "searching" }),
+            "6 wasn't looked for, so it stays"
+        );
+        a.db.write(|c| c.execute("DELETE FROM indexer_health", []).map(|_| ()))
+            .await
+            .unwrap();
+        assert_eq!(a.get_fresh().await.unwrap(), 1);
+        assert_eq!(a.get_fresh().await.unwrap(), 0);
+        a.db.write(|c| {
+            c.execute("DELETE FROM wanted WHERE issue_id > 3", [])
+                .map(|_| ())
+        })
+        .await
+        .unwrap();
         // Someone took it off the queue: that isn't fought
         let id = a.usenet.queue_list().unwrap().1[0].id.clone();
         a.usenet.delete_job(&id, true).await.unwrap();
@@ -739,6 +793,6 @@ mod tests {
             all(&a, "SELECT issue_id || state FROM wanted ORDER BY 1").await,
             ["1ignored", "2wanted"]
         );
-        assert!(a.downloading().await.unwrap().is_empty());
+        assert_eq!(a.downloading().await.unwrap().len(), 3, "4, 5 and 6");
     }
 }
