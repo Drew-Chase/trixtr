@@ -11,6 +11,12 @@ fn main() {
     }
     fs::create_dir_all("target/dev-env").expect("failed to create target directory");
     fs::create_dir_all("target/wwwroot").expect("failed to create wwwroot directory");
+    // One went out without its interface once
+    let release = std::env::var("PROFILE").is_ok_and(|p| p == "release");
+    assert!(
+        !release || fs::exists("target/wwwroot/index.html").unwrap_or(false),
+        "build the interface first: pnpm run build:frontend"
+    );
     // The built interface is embedded, so a new one needs a new executable
     println!("cargo:rerun-if-changed=target/wwwroot");
     generate_build_number();

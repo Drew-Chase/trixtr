@@ -84,12 +84,13 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      # After the cache, which empties target when dependencies changed
       - uses: actions/download-artifact@v8
         with:
           name: wwwroot
           path: target/wwwroot
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "8.0.x"
@@ -110,6 +111,10 @@ jobs:
           $trixtr = Start-Process "$env:RUNNER_TEMP\portable\trixtr.exe" -PassThru
           curl.exe -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3699/api/health
           if ($LASTEXITCODE -ne 0) { throw "Trixtr doesn't answer" }
+          $page = (curl.exe -fsS http://127.0.0.1:3699/) -join ""
+          if ($page -notmatch 'src="(/assets/[^"]+\.js)"') { throw "Trixtr has no interface" }
+          curl.exe -fsS -o "$env:RUNNER_TEMP\script.js" "http://127.0.0.1:3699$($Matches[1])"
+          if ($LASTEXITCODE -ne 0) { throw "Trixtr's interface has no script" }
           Stop-Process $trixtr
       - name: Try the installers
         shell: pwsh
@@ -160,12 +165,13 @@ jobs:
       NAME: trixtr-v${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      # After the cache, which empties target when dependencies changed
       - uses: actions/download-artifact@v8
         with:
           name: wwwroot
           path: target/wwwroot
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked
       - name: Package
         run: |
@@ -179,6 +185,10 @@ jobs:
           [ "$("$program" --version)" = "trixtr ${{ needs.version.outputs.version }}" ]
           TRIXTR_CONFIG_DIR="$RUNNER_TEMP/config" "$program" &
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3699/api/health
+          # And its interface
+          script=$(curl -fsS http://127.0.0.1:3699/ | grep -o '/assets/[^"]*\.js' | head -n 1)
+          [ -n "$script" ]
+          curl -fsS -o /dev/null "http://127.0.0.1:3699$script"
       - uses: actions/upload-artifact@v7
         with:
           name: release-linux-${{ matrix.arch }}
@@ -224,6 +234,9 @@ jobs:
         run: |
           docker run -d --name try -p 3699:3699 trixtr:try
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3699/api/health
+          script=$(curl -fsS http://127.0.0.1:3699/ | grep -o '/assets/[^"]*\.js' | head -n 1)
+          [ -n "$script" ]
+          curl -fsS -o /dev/null "http://127.0.0.1:3699$script"
           docker rm -f try
       - uses: docker/login-action@v4
         if: github.ref_type == 'tag'
