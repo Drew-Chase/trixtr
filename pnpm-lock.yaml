@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      '@fontsource/barlow':
+        specifier: ^6.0.2
+        version: 6.0.2
+      '@fontsource/barlow-condensed':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@heroui/react':
         specifier: ^3.2.1
         version: 3.2.9(@internationalized/date@3.12.4)(react-aria-components@1.23.0(@types/react@19.2.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-aria@3.54.0(@types/react@19.2.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(tailwindcss@4.3.1)
@@ -17,6 +23,9 @@ importers:
       '@iconify-icon/react':
         specifier: ^3.0.1
         version: 3.0.6(react@19.2.0)
+      '@tanstack/react-query':
+        specifier: ^5.109.0
+        version: 5.109.0(@types/react@19.2.0)(react@19.2.0)
       react:
         specifier: 19.2.0
         version: 19.2.0
@@ -100,6 +109,12 @@ packages:
   '@eslint/plugin-kit@0.4.1':
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@fontsource/barlow-condensed@6.0.2':
+    resolution: {integrity: sha512-aUEP1DM6ot/sG3wNwPseY0nNSoxZgDehH8K1sCXFWqEGJ1J+7gk0hLI5QIbjhGOAiVHTlweMaEtqg1ZpJamwKQ==}
+
+  '@fontsource/barlow@6.0.2':
+    resolution: {integrity: sha512-nHV8hCo9bT3QlJ6Ds6bC1jmGmfBpj12T3zqDV/4wY/ZERx/KsIjndzZtlBUSqEUuLHGyu7GkvqHOH1ypLS08tQ==}
 
   '@heroui/react@3.2.9':
     resolution: {integrity: sha512-VNsZQaLj8k8hF14hjiwU6+n5VD97wYOV09Z4VohVRR8RAPGSVu6wy1Ux/vjvB08si4J44BC0olkox4FPbCw1hA==}
@@ -475,6 +490,18 @@ packages:
     resolution: {integrity: sha512-hItDHuIIlEV61R+faXu66s1K36aTurO/Qw0e45Vskz57gXl9pWOT6eg3zmcEui6CZXddbN7zd41bwmvag4JGwQ==}
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
+
+  '@tanstack/query-core@5.109.0':
+    resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
+
+  '@tanstack/react-query@5.109.0':
+    resolution: {integrity: sha512-qjyRLMe2kAm2yfoKdj+epKcQ/OcFggVDvDAr1MHxrOnoRKTx9oHqdynnVXjuIG8NsP861td1QvwD4OTesUSdwg==}
+    peerDependencies:
+      '@types/react': ^18 || ^19
+      react: ^18 || ^19
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@types/cookie@0.6.0':
     resolution: {integrity: sha512-4Kh9a6B2bQciAhf7FSuMRRkUWecJgJu9nPnx3yzpsfXX/c50REIqpHY4C82bXP90qrLtXtkDxTZosYO3UpOwlA==}
@@ -1355,6 +1382,10 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
+  '@fontsource/barlow-condensed@6.0.2': {}
+
+  '@fontsource/barlow@6.0.2': {}
+
   '@heroui/react@3.2.9(@internationalized/date@3.12.4)(react-aria-components@1.23.0(@types/react@19.2.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-aria@3.54.0(@types/react@19.2.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(tailwindcss@4.3.1)':
     dependencies:
       '@heroui/styles': 3.2.9(tailwindcss@4.3.1)
@@ -1625,6 +1656,15 @@ snapshots:
       '@tailwindcss/oxide': 4.3.1
       tailwindcss: 4.3.1
       vite: 8.4.6(jiti@2.7.0)(sass@1.83.4)
+
+  '@tanstack/query-core@5.109.0': {}
+
+  '@tanstack/react-query@5.109.0(@types/react@19.2.0)(react@19.2.0)':
+    dependencies:
+      '@tanstack/query-core': 5.109.0
+      react: 19.2.0
+    optionalDependencies:
+      '@types/react': 19.2.0
 
   '@types/cookie@0.6.0': {}
 

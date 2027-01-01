@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 8 548 284" role="img" aria-label="trixtr">
+  <g fill="none" stroke="#F4F6FB" stroke-width="28">
+    <path d="M36 50V158a28 28 0 0 0 28 28H80M10 114H80"/>
+    <path d="M118 100V200M118 154a40 40 0 0 1 40-40H172"/>
+    <path d="M206 104V200"/>
+    <path d="M430 50V158a28 28 0 0 1-28 28H386M456 114H386"/>
+    <path d="M528 100V200M528 154a40 40 0 0 0-40-40H474"/>
+  </g>
+  <g fill="#1F6BFF">
+    <path d="M248 12Q289.5 164.5 388 288Q346.5 135.5 248 12Z"/>
+    <path d="M388 12Q289.5 135.5 248 288Q346.5 164.5 388 12Z"/>
+  </g>
+  <g transform="translate(206 57) scale(0.96875)">
+    <circle r="32" fill="#FFD21F"/>
+    <path fill="#07090F" d="M-19-15-4-6-16-3ZM19-15 4-6 16-3ZM-28-1Q0 18 28-1 25 28 0 28-25 28-28-1Z"/>
+    <path fill="#FFD21F" d="M-24 4-17 14-11 8-5 17 0 10 5 17 11 8 17 14 24 4 20 13 12 20 6 16 0 23-6 16-12 20-20 13Z"/>
+  </g>
+</svg>
