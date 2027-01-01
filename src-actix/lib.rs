@@ -15,6 +15,8 @@ mod db;
 mod indexers;
 mod library;
 mod metadata;
+mod panels;
+mod settings;
 mod status;
 mod tasks;
 mod usenet;
@@ -61,6 +63,12 @@ pub async fn run() -> Result<()> {
     actix_web::rt::spawn(library.clone().run_cache_cleanup());
     let metadata = metadata::Metadata::new(config.clone(), db.clone(), library.clone());
     actix_web::rt::spawn(metadata.clone().run_matching());
+    let panels = panels::Panels::new(
+        db.clone(),
+        library.clone(),
+        util::paths::config_dir().join("models"),
+    );
+    actix_web::rt::spawn(panels.clone().run_prepare());
     usenet.start().await?;
     let acquire = acquire::Acquire::new(
         config.clone(),
@@ -97,11 +105,13 @@ pub async fn run() -> Result<()> {
                 .app_data(web::Data::new(indexers.clone()))
                 .app_data(web::Data::new(library.clone()))
                 .app_data(web::Data::new(metadata.clone()))
+                .app_data(web::Data::new(panels.clone()))
                 .app_data(web::Data::new(acquire.clone()))
                 .service(
                     web::scope("api")
                         .wrap(middleware::from_fn(auth::session::require_session))
                         .configure(status::configure)
+                        .configure(settings::configure)
                         .configure(auth::configure)
                         .configure(users::configure)
                         .configure(tasks::configure)
@@ -109,6 +119,7 @@ pub async fn run() -> Result<()> {
                         .configure(library::manage::configure)
                         .configure(library::organize::configure)
                         .configure(metadata::endpoints::configure)
+                        .configure(panels::configure)
                         .configure(acquire::endpoints::configure)
                         .configure(usenet::configure)
                         .configure(indexers::configure),

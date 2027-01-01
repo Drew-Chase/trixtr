@@ -334,6 +334,21 @@ impl Metadata {
         Ok(out)
     }
 
+    /// Whether the sign-in works: asks for something small, past the cache.
+    pub async fn check(&self, source: Source, who: For) -> Result<usize> {
+        let (kind, path, query) = match source {
+            Source::ComicVine => (
+                "volumes",
+                "/volumes/",
+                [("filter", "name:Saga"), ("limit", "1")],
+            ),
+            Source::Metron => ("series", "/series/", [("name", "Saga"), ("page", "1")]),
+        };
+        let query = query.map(|(k, v)| (k, v.to_string()));
+        let answer = self.fetch(source, kind, path, &query, who).await?;
+        Ok(answer["results"].as_array().map_or(0, Vec::len))
+    }
+
     /// Runs whose name has these words.
     pub async fn find_runs(&self, source: Source, name: &str, who: For) -> Result<Vec<FoundRun>> {
         // Commas split filters there
