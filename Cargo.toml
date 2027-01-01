@@ -1,6 +1,6 @@
 [package]
 name = "trixtr"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 authors = ["Drew Chase"]
 description = "A self-hosted comic book library, downloader and guided reader."
