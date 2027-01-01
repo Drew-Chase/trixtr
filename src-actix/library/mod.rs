@@ -8,6 +8,7 @@
 
 pub mod catalog;
 pub mod manage;
+pub mod organize;
 pub mod pages;
 pub mod scan;
 pub mod store;

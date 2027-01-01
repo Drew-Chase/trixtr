@@ -95,6 +95,7 @@ pub async fn run() -> Result<()> {
                         .configure(tasks::configure)
                         .configure(library::catalog::configure)
                         .configure(library::manage::configure)
+                        .configure(library::organize::configure)
                         .configure(metadata::endpoints::configure)
                         .configure(usenet::configure)
                         .configure(indexers::configure),
