@@ -3,10 +3,12 @@
 //! - `model`: finds them with a model, once that is downloaded
 //! - `gutters`: finds them by the space between them, until then
 //! - `order`: the order they are read in
+//! - `captions`: lettering that floats over their edges
 //!
 //! Pages where the result can't be trusted are shown whole. Corrections made
 //! by hand are kept and always win.
 
+pub mod captions;
 pub mod gutters;
 pub mod model;
 pub mod order;
@@ -42,6 +44,11 @@ pub struct PagePanels {
     /// When not, the whole page is shown.
     pub confident: bool,
     pub boxes: Vec<Panel>,
+    /// The page's captions and balloons.
+    #[serde(skip)]
+    pub captions: Vec<Panel>,
+    /// For each panel, the captions sticking out of it, shown along with it.
+    pub outside: Vec<Vec<Panel>>,
 }
 
 /// What the model found, or what the gutters show when they are clear and the
@@ -100,24 +107,30 @@ impl Panels {
         }
     }
 
-    async fn stored(&self, file: i64, page: i64) -> Result<Option<PagePanels>> {
+    /// What is known of a page, and whether its captions were looked for.
+    async fn stored(&self, file: i64, page: i64) -> Result<Option<(PagePanels, bool)>> {
         // What was guessed by the gutters is found again once there is a model
         let model = self.model.installed();
         self.db
             .read(move |c| {
                 c.query_row(
-                    "SELECT source, width, height, confident, boxes FROM panels
+                    "SELECT source, width, height, confident, boxes, captions FROM panels
                      WHERE file_id = ?1 AND page = ?2 AND (source <> 'gutters' OR NOT ?3)",
                     params![file, page, model],
                     |r| {
-                        Ok(PagePanels {
+                        let captions: Option<String> = r.get(5)?;
+                        let looked = captions.is_some();
+                        let list = |s: String| serde_json::from_str(&s).unwrap_or_default();
+                        let panels = PagePanels {
                             source: r.get(0)?,
                             width: r.get(1)?,
                             height: r.get(2)?,
                             confident: r.get(3)?,
-                            boxes: serde_json::from_str(&r.get::<_, String>(4)?)
-                                .unwrap_or_default(),
-                        })
+                            boxes: list(r.get(4)?),
+                            captions: captions.map(list).unwrap_or_default(),
+                            outside: Vec::new(),
+                        };
+                        Ok((panels, looked))
                     },
                 )
                 .optional()
@@ -126,20 +139,19 @@ impl Panels {
     }
 
     async fn store(&self, file: i64, page: i64, p: &PagePanels) -> Result<()> {
-        let (p, boxes) = (
-            p.clone(),
-            serde_json::to_string(&p.boxes).unwrap_or_else(|_| "[]".into()),
-        );
+        let list = |l: &[Panel]| serde_json::to_string(l).unwrap_or_else(|_| "[]".into());
+        let (p, boxes, captions) = (p.clone(), list(&p.boxes), list(&p.captions));
         self.db
             .write(move |c| {
                 // The file may have gone while its page was looked at
                 c.execute(
-                    "INSERT INTO panels (file_id, page, source, width, height, confident, boxes)
-                     SELECT id, ?2, ?3, ?4, ?5, ?6, ?7 FROM files WHERE id = ?1
+                    "INSERT INTO panels (file_id, page, source, width, height, confident, boxes, captions)
+                     SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8 FROM files WHERE id = ?1
                      ON CONFLICT (file_id, page) DO UPDATE SET source = excluded.source, width = excluded.width,
-                        height = excluded.height, confident = excluded.confident, boxes = excluded.boxes
+                        height = excluded.height, confident = excluded.confident, boxes = excluded.boxes,
+                        captions = excluded.captions
                      WHERE source <> 'manual' OR excluded.source = 'manual'",
-                    params![file, page, p.source, p.width, p.height, p.confident, boxes],
+                    params![file, page, p.source, p.width, p.height, p.confident, boxes, captions],
                 )
                 .map(|_| ())
             })
@@ -149,7 +161,7 @@ impl Panels {
     /// A page's panels, found now when nobody looked for them yet. Not in
     /// reading order, unless someone set them by hand.
     pub async fn of_page(&self, file: &ComicFile, page: usize) -> Result<PagePanels> {
-        if let Some(p) = self.stored(file.id, page as i64).await? {
+        if let Some((p, true)) = self.stored(file.id, page as i64).await? {
             return Ok(p);
         }
         let image = self.library.pages.page(file, page, None).await?;
@@ -158,12 +170,18 @@ impl Panels {
             .acquire()
             .await
             .map_err(|e| color_eyre::eyre::eyre!("{e}"))?;
-        if let Some(p) = self.stored(file.id, page as i64).await? {
-            return Ok(p);
-        }
+        let known = match self.stored(file.id, page as i64).await? {
+            Some((p, true)) => return Ok(p),
+            // From before captions were looked for; its panels stay
+            other => other.map(|(p, _)| p),
+        };
         let model = self.model.clone();
         let found = tokio::task::spawn_blocking(move || {
             let picture = archive::decode(&image.data).ok()?;
+            let captions = captions::find(&picture);
+            if let Some(p) = known {
+                return Some(PagePanels { captions, ..p });
+            }
             let by_model = model
                 .installed()
                 .then(|| model.find(&picture))
@@ -175,6 +193,8 @@ impl Panels {
                 height: picture.height(),
                 confident,
                 boxes,
+                captions,
+                outside: Vec::new(),
             })
         })
         .await
@@ -203,6 +223,7 @@ impl Panels {
         let mut p = self.of_page(file, page).await?;
         if p.source != "manual" {
             p.boxes = order(&p.boxes, self.right_to_left(file.id).await?);
+            p.outside = captions::outside(&p.boxes, &p.captions);
         }
         Ok(p)
     }
@@ -370,7 +391,8 @@ impl Panels {
                 let file = c
                     .query_row(
                         "SELECT f.id, f.path, f.modified, f.pages FROM files f WHERE f.state = 'ok'
-                           AND (SELECT COUNT(*) FROM panels WHERE file_id = f.id AND page < f.pages AND (source <> 'gutters' OR NOT ?1)) < f.pages
+                           AND (SELECT COUNT(*) FROM panels WHERE file_id = f.id AND page < f.pages AND captions IS NOT NULL
+                                  AND (source <> 'gutters' OR NOT ?1)) < f.pages
                          ORDER BY f.added_at DESC, f.id LIMIT 1",
                         [model],
                         crate::library::pages::comic_file,
@@ -378,7 +400,7 @@ impl Panels {
                     .optional()?;
                 let Some(file) = file else { return Ok(None) };
                 let done: std::collections::HashSet<i64> = c
-                    .prepare("SELECT page FROM panels WHERE file_id = ?1 AND (source <> 'gutters' OR NOT ?2)")?
+                    .prepare("SELECT page FROM panels WHERE file_id = ?1 AND captions IS NOT NULL AND (source <> 'gutters' OR NOT ?2)")?
                     .query_map(params![file.id, model], |r| r.get(0))?
                     .collect::<rusqlite::Result<_>>()?;
                 let page = (0..file.pages).find(|p| !done.contains(p));
@@ -397,6 +419,8 @@ impl Panels {
                 height: 0,
                 confident: false,
                 boxes: Vec::new(),
+                captions: Vec::new(),
+                outside: Vec::new(),
             };
             self.store(file.id, page, &blank).await?;
         }
@@ -448,6 +472,8 @@ async fn put_panels(
         source: "manual".into(),
         confident: !boxes.is_empty(),
         boxes,
+        captions: Vec::new(),
+        outside: Vec::new(),
         ..now
     };
     panels.store(id, page as i64, &edited).await?;
@@ -625,6 +651,24 @@ mod tests {
             .unwrap();
         let p = panels.for_reader(&file, 1).await.unwrap();
         assert!(p.boxes[1][0] > p.boxes[2][0]);
+        // Found by an earlier version: the panels stay, captions are added
+        let kept = PagePanels {
+            boxes: vec![layout[0]],
+            captions: vec![[0.1, 0.32, 0.3, 0.05]],
+            ..p.clone()
+        };
+        panels.store(1, 0, &kept).await.unwrap();
+        let shown = panels.for_reader(&file, 0).await.unwrap();
+        assert_eq!(shown.outside, std::slice::from_ref(&kept.captions));
+        lib.db
+            .write(|c| {
+                c.execute("UPDATE panels SET captions = NULL WHERE page = 0", [])
+                    .map(|_| ())
+            })
+            .await
+            .unwrap();
+        let again = panels.for_reader(&file, 0).await.unwrap();
+        assert_eq!((again.boxes, again.captions.len()), (kept.boxes, 0));
 
         let manual = PagePanels {
             source: "manual".into(),
@@ -637,7 +681,7 @@ mod tests {
             others += 1;
             assert!(others < 10);
         }
-        assert_eq!(others, 2);
+        assert_eq!(others, 1);
         assert_eq!(
             panels.for_reader(&file, 1).await.unwrap().boxes,
             [layout[1]]

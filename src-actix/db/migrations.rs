@@ -353,6 +353,17 @@ pub const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX indexer_searches_at ON indexer_searches (at);
     "#,
+    // 3: captions over the edge of panels, and details someone wrote
+    r#"
+    -- JSON like boxes: the page's captions and balloons. NULL until looked for
+    ALTER TABLE panels ADD COLUMN captions TEXT;
+    UPDATE panels SET captions = '[]' WHERE source = 'manual';
+    -- Names of the columns written by hand, each between commas: ",title,".
+    -- What the comic databases say of them is left out
+    ALTER TABLE series ADD COLUMN edited TEXT NOT NULL DEFAULT '';
+    ALTER TABLE runs ADD COLUMN edited TEXT NOT NULL DEFAULT '';
+    ALTER TABLE issues ADD COLUMN edited TEXT NOT NULL DEFAULT '';
+    "#,
 ];
 
 /// Apply every migration newer than the database's `user_version`, each in its

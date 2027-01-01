@@ -1,5 +1,5 @@
 import {useQuery, useQueryClient} from "@tanstack/react-query";
-import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useLocation, useNavigate, useParams} from "react-router-dom";
 import {Cover, useGet} from "../components/Cards";
 import Icon from "../components/Icon";
@@ -81,6 +81,7 @@ function Pages({detail, file}: { detail: IssueDetail; file: ComicFile })
     const shown = views[at];
     const box: Box = prefs.guided ? panels.data?.boxes[shown] ?? [0, 0, 1, 1] : [0, 0, 1, 1];
     const whole = !prefs.guided || box[2] * box[3] === 1;
+    const outside = (prefs.guided && panels.data?.outside) || [];
 
     const pair = (p: number) => prefs.fit === "spread" && !prefs.guided && p > 0 && p + 1 < pages && !(ratios[p] < 1) && !(ratios[p + 1] < 1);
     const visible = pair(page) ? [page, page + 1] : [page];
@@ -236,16 +237,23 @@ function Pages({detail, file}: { detail: IssueDetail; file: ComicFile })
     const unclick = (e: React.MouseEvent) => { if (e.timeStamp - swipedAt.current < 100) { swipedAt.current = 0; e.stopPropagation(); } };
 
     /* ── The page, moved and scaled so the panel fills the window while its mask opens or closes to the panel's shape ── */
-    const sheet = (): CSSProperties =>
+    const W = 1000, H = W * (ratios[page] ?? 1.5);
+    const cut = ([x, y, w, h]: Box, round: number) => `inset(${y * H}px ${(1 - x - w) * W}px ${(1 - y - h) * H}px ${x * W}px round ${round}px)`;
+    const sheet = () =>
     {
-        const W = 1000, H = W * (ratios[page] ?? 1.5), [x, y, w, h] = [box[0] * W, box[1] * H, box[2] * W, box[3] * H];
+        // Captions over the panel's edge have to fit as well
+        const all = [box, ...outside[shown] ?? []], left = Math.min(...all.map(b => b[0])), top = Math.min(...all.map(b => b[1]));
+        const [x, y, w, h] = [left * W, top * H, (Math.max(...all.map(b => b[0] + b[2])) - left) * W, (Math.max(...all.map(b => b[1] + b[3])) - top) * H];
         const phone = view.w < 760, padX = whole ? phone ? 0 : 16 : phone ? 10 : 40, padY = whole ? phone ? 0 : 12 : phone ? 76 : 70;
         const s = Math.min((view.w - padX * 2) / w, (view.h - padY * 2) / h);
-        return {
-            width: W, height: H,
-            transform: `translate(${view.w / 2 - (x + w / 2) * s}px, ${view.h / 2 - (y + h / 2) * s}px) scale(${s})`,
-            clipPath: `inset(${y}px ${W - x - w}px ${H - y - h}px ${x}px round ${whole ? 0 : 7 / s}px)`
-        };
+        const round = 7 / s, move = settled === page ? "duration-[550ms] ease-[cubic-bezier(.3,.85,.25,1)]" : "";
+        const transform = `translate(${view.w / 2 - (x + w / 2) * s}px, ${view.h / 2 - (y + h / 2) * s}px) scale(${s})`;
+        return (
+            <div key={page} style={{width: W, height: H, transform}} className={`absolute top-0 left-0 origin-top-left ${known ? "opacity-100" : "opacity-0"} ${move && `transition-transform ${move}`}`}>
+                <div style={{clipPath: cut(box, whole ? 0 : round)}} className={`size-full ${move && `transition-[clip-path] ${move}`}`}>{picture(page, "block size-full")}</div>
+                {!broken[page] && outside.flatMap((list, i) => list.map((b, n) => <img key={`${i}-${n}`} src={src(page)} alt="" draggable={false} style={{clipPath: cut(b, round / 2)}} className={`absolute inset-0 size-full transition-opacity duration-300 ${i === shown ? "opacity-100" : "opacity-0"}`}/>))}
+            </div>
+        );
     };
     const failed = (p: number) => <div className="grid size-full place-content-center gap-2 bg-raised p-6 text-center"><Icon name="warn" className="mx-auto size-10"/>Page {p + 1} can't be read</div>;
     const picture = (p: number, className: string) => broken[p] ? failed(p) :
@@ -262,7 +270,7 @@ function Pages({detail, file}: { detail: IssueDetail; file: ComicFile })
                 ? <div ref={scroller} className="absolute inset-0 overflow-y-auto"><div key={page} className="mx-auto min-h-full max-w-[1100px]">{picture(page, "w-full")}</div></div>
                 : visible.length > 1
                     ? <div className={`absolute inset-0 flex items-center justify-center ${rtl ? "flex-row-reverse" : ""}`}>{visible.map(p => picture(p, "max-h-full max-w-[50%] object-contain"))}</div>
-                    : <div key={page} style={sheet()} className={`absolute top-0 left-0 origin-top-left ${known ? "opacity-100" : "opacity-0"} ${settled === page ? "transition-[transform,clip-path] duration-[550ms] ease-[cubic-bezier(.3,.85,.25,1)]" : ""}`}>{picture(page, "block size-full")}</div>}
+                    : sheet()}
             {!known && !scrolling && visible.length === 1 && <div className="absolute inset-0 grid place-items-center"><Loading label="Opening the page"/></div>}
 
             <button type="button" tabIndex={-1} aria-hidden="true" className={`${zone} left-0`} onClick={() => step(rtl ? 1 : -1)}/>

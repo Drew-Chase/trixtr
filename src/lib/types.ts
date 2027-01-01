@@ -38,6 +38,7 @@ export interface SeriesDetail { series: Series; description: string | null; righ
 export interface ComicFile { id: number; path: string; size: number; format: string; pages: number; state: string; error: string | null; version: number; }
 export interface IssueDetail {
     issue: Issue; description: string | null; right_to_left: boolean; publisher: string | null;
+    /** Someone wrote details by hand */ edited: boolean; /** Its run is matched, so there are details to go back to */ matched: boolean;
     files: ComicFile[]; tags: Tag[]; people: Person[]; next: Issue | null; previous: Issue | null;
 }
 export interface Named { id: number; name: string; count: number; }
@@ -45,10 +46,12 @@ export interface SearchData { series: Series[]; issues: Issue[]; people: Named[]
 
 /** x, y, width and height as fractions of the page */
 export type Box = [number, number, number, number];
-export interface PagePanels { source: "model" | "gutters" | "manual"; width: number; height: number; confident: boolean; boxes: Box[]; }
+export interface PagePanels { source: "model" | "gutters" | "manual"; width: number; height: number; confident: boolean; boxes: Box[]; /** For each panel, the captions sticking out of it. */ outside: Box[][]; }
 
 export interface FoundRun { source_id: string; name: string; year: number | null; publisher: string | null; issue_count: number | null; cover_url: string | null; description: string | null; }
 export interface RunHit { run: FoundRun; here: { run: number; series: number } | null; }
+/** metadata/endpoints.rs: what a search found, and whether Metron can be asked as well */
+export interface FoundRuns { runs: RunHit[]; metron: boolean; }
 /** metadata/discover.rs */
 export interface DiscoverItem extends RunHit { issue: { number: string; title: string | null; store_date: string; cover_url: string | null }; }
 export interface DiscoverData { state: "off" | "making" | "ready"; rows: { key: string; title: string; items: DiscoverItem[] }[]; }
@@ -59,6 +62,9 @@ export interface QueueJob {
 }
 /** acquire/mod.rs: how far a comic on its way is */
 export interface Download { job: string; issue: number | null; status: string; progress: number; eta: number | null; }
+/** acquire/mod.rs: how getting each missing issue of a run goes, and what is in the way of all of them */
+export type GettingState = "queued" | "searching" | "asking" | "notfound" | "downloading" | "ignored";
+export interface Getting { issues: Record<string, GettingState>; problem: string | null; }
 export interface HistoryItem { id: string; name: string; status: "completed" | "failed"; size: number; completed_at: number | null; fail_message: string | null; can_retry: boolean; }
 export interface Release { id: string; indexer: string; also_on: string[]; title: string; size: number; published: number | null; grabs: number | null; info_url: string | null; }
 export interface Judged { release: Release; judged: { score: number; reasons: string[]; rejected: string | null }; }
