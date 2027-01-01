@@ -3,9 +3,9 @@ import {Link} from "react-router-dom";
 import {toast} from "@heroui/react";
 import {api, ISSUES, issueCover, seriesCover, useAction, useAuth} from "../lib/api";
 import {count, fullName, label, status} from "../lib/format";
-import type {Issue, Series} from "../lib/types";
+import type {GettingState, Issue, Series} from "../lib/types";
 import DownloadBar from "./DownloadBar";
-import {Bar, Button} from "./ui";
+import {Bar, Button, LinkButton} from "./ui";
 
 /** A cover, or the name when there is no picture. */
 export function Cover({src, name, note}: { src: string | null; name: string; note?: string })
@@ -35,13 +35,15 @@ export function useGet()
     });
 }
 
-export function IssueCard({issue, series = true}: { issue: Issue; /** Name the series too, outside its own page. */ series?: boolean })
+const GETTING: Partial<Record<GettingState, string>> = {queued: "In line", searching: "Searching now", asking: "Needs your OK", notfound: "Not found yet, still looking"};
+
+export function IssueCard({issue, series = true, getting}: { issue: Issue; /** Name the series too, outside its own page. */ series?: boolean; /** How getting it goes, where that is known. */ getting?: GettingState })
 {
     const get = useGet();
     const downloads = useAuth().data?.user?.downloads;
     const name = issue.kind === "collected" && issue.title ? issue.title : issue.kind === "issue" ? `Issue ${issue.number}` : label(issue);
     const cover = <Cover src={issueCover(issue)} name={issue.series} note={label(issue)}/>;
-    const missing = !issue.owned && !issue.problem;
+    const missing = !issue.owned && !issue.problem, says = (missing && getting && GETTING[getting]) || status(issue);
     return (
         <article className="min-w-0">
             {issue.owned
@@ -54,14 +56,16 @@ export function IssueCard({issue, series = true}: { issue: Issue; /** Name the s
                 : <div className={`art ${missing ? "missing" : ""}`}>
                     <Link to={`/issue/${issue.id}`} className="block h-full" aria-label={fullName(issue)}>{cover}</Link>
                     {issue.problem && <span className="badge bad">Broken</span>}
-                    {missing && downloads && issue.wanted !== "downloading" && <span className="pointer-events-none absolute inset-0 grid place-items-center">
-                        <Button small icon="download" className="pointer-events-auto bg-[#1a2030e6]" busy={get.isPending} onClick={() => get.mutate(issue)}>Get</Button>
+                    {missing && downloads && issue.wanted !== "downloading" && getting !== "queued" && getting !== "searching" && <span className="pointer-events-none absolute inset-0 grid place-items-center">
+                        {getting === "asking"
+                            ? <LinkButton small to="/downloads" className="pointer-events-auto bg-[#1a2030e6]">Pick one</LinkButton>
+                            : <Button small icon={getting === "notfound" ? "search" : "download"} className="pointer-events-auto bg-[#1a2030e6]" busy={get.isPending} onClick={() => get.mutate(issue)}>{getting === "notfound" ? "Search again" : "Get"}</Button>}
                     </span>}
                 </div>}
             <Link to={`/issue/${issue.id}`} className="mt-2.5 block truncate font-semibold hover:underline">{series ? issue.series : name}</Link>
             {issue.wanted === "downloading"
                 ? <>{series && <small className="block truncate text-[13px] text-mute">{name}</small>}<DownloadBar issue={issue.id} name={fullName(issue)}/></>
-                : <small className="block truncate text-[13px] text-mute">{series ? `${name}, ${status(issue).toLowerCase()}` : status(issue)}</small>}
+                : <small className="block truncate text-[13px] text-mute">{series ? `${name}, ${says.charAt(0).toLowerCase()}${says.slice(1)}` : says}</small>}
         </article>
     );
 }

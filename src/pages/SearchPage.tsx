@@ -4,7 +4,7 @@ import {IssueCard, SeriesCard} from "../components/Cards";
 import {RunCard, RunDialog} from "../components/Discover";
 import {Button, Empty, Failed, Loading} from "../components/ui";
 import {useApi, useUser} from "../lib/api";
-import type {Named, RunHit, SearchData} from "../lib/types";
+import type {FoundRuns, Named, RunHit, SearchData} from "../lib/types";
 
 const Names = ({title, list, by}: { title: string; list: Named[]; by: string }) => list.length > 0 && (
     <section className="mt-10"><h2 className="mb-4 text-[26px]">{title}</h2><div className="flex flex-wrap gap-2">{list.map(n => <Link key={n.id} to={`/library?${by}=${n.id}`} className="chip-button grid place-items-center">{n.name}</Link>)}</div></section>
@@ -19,8 +19,8 @@ function Elsewhere({q}: { q: string })
         const timer = setTimeout(() => { setAsked(q.length > 2 ? q : ""); setAll(false); }, 700);
         return () => clearTimeout(timer);
     }, [q]);
-    const found = useApi<RunHit[]>(asked ? `/metadata/search?q=${encodeURIComponent(asked)}` : null, {stale: 600_000});
-    const hits = found.data?.filter(h => !h.here) ?? [];
+    const found = useApi<FoundRuns>(asked ? `/metadata/search?q=${encodeURIComponent(asked)}` : null, {stale: 600_000});
+    const hits = found.data?.runs.filter(h => !h.here) ?? [];
     if (!asked) return null;
     return (
         <section className="mt-10">

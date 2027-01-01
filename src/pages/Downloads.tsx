@@ -7,7 +7,7 @@ import Refile from "../components/Refile";
 import {Releases} from "../components/Releases";
 import {Bar, Button, Empty, Failed, Field, Head, IconButton, LinkButton, Loading, Modal} from "../components/ui";
 import {api, ISSUES, issueCover, useAction, useApi, useUser} from "../lib/api";
-import {ago, count, date, DOING, duration, fullName, size, speed, today} from "../lib/format";
+import {ago, count, date, DOING, duration, fullName, label, monday, size, speed, today} from "../lib/format";
 import type {HistoryItem, Issue, QueueJob, Release, Review, WaitingImport, Wanted} from "../lib/types";
 
 const TABS = [["", "Queue"], ["missing", "Missing issues"], ["calendar", "Calendar"], ["search", "Search"]];
@@ -112,30 +112,51 @@ function AddNzb({open, close}: { open: boolean; close: () => void })
 
 function Missing({nav}: { nav: React.ReactNode })
 {
-    const wanted = useApi<Wanted[]>("/wanted"), get = useGet();
-    const ignore = useAction((i: Issue) => api(`/issues/${i.id}/ignore`, {method: "POST"}), {refresh: ISSUES});
+    const wanted = useApi<Wanted[]>("/wanted", {every: 15_000});
+    const runs = [...Map.groupBy(wanted.data ?? [], w => w.issue.run_id).values()];
     return (
         <>
-            <Head title="Missing issues" note="Trixtr keeps searching for these, a few at a time."/>{nav}
-            {wanted.isPending ? <Loading/> : wanted.error ? <Failed error={wanted.error}/> : !wanted.data.length ? <Empty title="Nothing is missing">Follow a series to have its missing issues searched for.</Empty>
-                : wanted.data.map(w => <div key={w.issue.id} className="item">
-                    <Link to={`/issue/${w.issue.id}`} className="art" aria-label={fullName(w.issue)}><Cover src={issueCover(w.issue, 240)} name=""/></Link>
-                    <div className="min-w-0"><Link to={`/issue/${w.issue.id}`} className="font-semibold hover:underline">{fullName(w.issue)}</Link><p className="text-sm text-mute">{[date(w.issue.store_date ?? w.issue.cover_date), w.searched_at ? `searched ${ago(w.searched_at)}` : "not searched yet", w.waiting > 0 && `${count(w.waiting, "release")} waiting for your OK`, w.note].filter(Boolean).join(", ")}</p>{w.issue.wanted === "downloading" && <DownloadBar issue={w.issue.id} name={fullName(w.issue)}/>}</div>
-                    <div className={`side ${w.issue.wanted === "downloading" ? "hidden!" : ""}`}><Button small disabled={ignore.isPending} onClick={() => ignore.mutate(w.issue)}>Ignore</Button><Button small look="primary" icon="search" busy={get.isPending && get.variables.id === w.issue.id} disabled={get.isPending} onClick={() => get.mutate(w.issue)}>Search now</Button></div>
-                </div>)}
+            <Head title="Missing issues" note={runs.length > 0 && `${count(wanted.data!.length, "issue")} of ${count(runs.length, "series", "series")}. New ones are searched for right away, the rest again over time.`}/>{nav}
+            {wanted.isPending ? <Loading/> : wanted.error ? <Failed error={wanted.error}/> : !runs.length ? <Empty title="Nothing is missing">Follow a series to have its missing issues searched for.</Empty>
+                : runs.map(list => <MissingRun key={list[0].issue.run_id} list={list}/>)}
         </>
+    );
+}
+
+const SOME = 5;
+function MissingRun({list}: { list: Wanted[] })
+{
+    const get = useGet(), [all, setAll] = useState(false), {issue} = list[0];
+    const ignore = useAction((i: Issue) => api(`/issues/${i.id}/ignore`, {method: "POST"}), {refresh: ISSUES});
+    const line = list.filter(w => w.issue.wanted === "wanted" && !w.searched_at && !w.waiting).length;
+    const state = (w: Wanted) => w.issue.wanted === "ignored" ? "ignored" : w.searched_at ? `searched ${ago(w.searched_at)}` : w.issue.wanted === "wanted" && !w.waiting && "in line to be searched";
+    return (
+        <section className="mb-10">
+            <header className="mb-3 flex flex-wrap items-baseline gap-x-4"><h2 className="text-2xl"><Link to={`/series/${issue.series_id}?run=${issue.run_id}`} className="hover:underline">{issue.series}{issue.run_year && ` (${issue.run_year})`}</Link></h2><span className="text-mute">{[`${list.length} missing`, line > 0 && `${line} in line to be searched`].filter(Boolean).join(", ")}</span></header>
+            {list.slice(0, all ? undefined : SOME).map(w => <div key={w.issue.id} className="item">
+                <Link to={`/issue/${w.issue.id}`} className="art" aria-label={fullName(w.issue)}><Cover src={issueCover(w.issue, 240)} name=""/></Link>
+                <div className="min-w-0"><Link to={`/issue/${w.issue.id}`} className="font-semibold hover:underline">{label(w.issue)}{w.issue.title && `, ${w.issue.title}`}</Link><p className="text-sm text-mute">{[date(w.issue.store_date ?? w.issue.cover_date), state(w), w.waiting > 0 && `${count(w.waiting, "release")} waiting for your OK`, w.note].filter(Boolean).join(", ")}</p>{w.issue.wanted === "downloading" && <DownloadBar issue={w.issue.id} name={fullName(w.issue)}/>}</div>
+                <div className={`side ${w.issue.wanted === "downloading" ? "hidden!" : ""}`}>{w.issue.wanted === "wanted" && <Button small disabled={ignore.isPending} onClick={() => ignore.mutate(w.issue)}>Ignore</Button>}<Button small look="primary" icon="search" busy={get.isPending && get.variables.id === w.issue.id} disabled={get.isPending} onClick={() => get.mutate(w.issue)}>Search now</Button></div>
+            </div>)}
+            {list.length > SOME && <Button small className="mt-2" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${list.length}`}</Button>}
+        </section>
     );
 }
 
 function Calendar({nav}: { nav: React.ReactNode })
 {
     const issues = useApi<Issue[]>(`/calendar?from=${today(-14)}&to=${today(90)}`);
-    const days = Map.groupBy(issues.data ?? [], i => (i.store_date ?? i.cover_date ?? "").slice(0, 10));
+    const weeks = Map.groupBy([...Map.groupBy(issues.data ?? [], i => (i.store_date ?? i.cover_date ?? "").slice(0, 10))], ([day]) => monday(day));
+    const names = new Map([[monday(today(-7)), "Last week"], [monday(today()), "This week"], [monday(today(7)), "Next week"]]);
+    const weekday = (day: string) => day === today() ? "Today" : new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {weekday: "long", day: "numeric", month: "long"});
     return (
         <>
             <Head title="Calendar" note="Issues of the series you follow, from two weeks ago to three months ahead."/>{nav}
-            {issues.isPending ? <Loading/> : issues.error ? <Failed error={issues.error}/> : !days.size ? <Empty title="Nothing coming up">Follow a series to see when its next issues come out.</Empty>
-                : [...days].map(([day, list]) => <section key={day} className="mb-9"><h2 className="mb-4 text-2xl">{day === today() ? "Today" : date(day)}</h2><div className="covers">{list.map(i => <IssueCard key={i.id} issue={i}/>)}</div></section>)}
+            {issues.isPending ? <Loading/> : issues.error ? <Failed error={issues.error}/> : !weeks.size ? <Empty title="Nothing coming up">Follow a series to see when its next issues come out.</Empty>
+                : [...weeks].map(([week, days]) => <section key={week} className="mb-11">
+                    <h2 className="text-[28px]">{names.get(week) ?? `Week of ${date(week)}`}</h2>
+                    {days.map(([day, list]) => <div key={day}><h3 className="mt-4 mb-4 text-lg text-mute">{weekday(day)}</h3><div className="covers">{list.map(i => <IssueCard key={i.id} issue={i}/>)}</div></div>)}
+                </section>)}
         </>
     );
 }

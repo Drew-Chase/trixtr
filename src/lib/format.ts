@@ -68,6 +68,21 @@ export function date(text: string | null): string | null
     return isNaN(d.getTime()) ? text : d.toLocaleDateString(undefined, {day: "numeric", month: "long", year: "numeric"});
 }
 
+/** Whether an issue has come out, as far as is known. */
+export function isOut(i: Issue, run: Pick<Run, "ended">): boolean
+{
+    const out = i.store_date ?? i.cover_date;
+    return out ? out <= today().slice(0, out.length) : run.ended;
+}
+
+/** The Monday of a day's week, both as "2026-01-05" */
+export function monday(day: string): string
+{
+    const d = new Date(`${day}T12:00:00`);
+    d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    return iso(d);
+}
+
 /** What a card says under the name. */
 export function status(i: Issue): string
 {
@@ -77,7 +92,7 @@ export function status(i: Issue): string
     {
         const out = i.store_date ?? i.cover_date;
         if (out && out.length === 10 && out > today()) return `Out ${date(out)}`;
-        return i.wanted === "wanted" ? "Missing, searching" : "Missing";
+        return i.wanted === "wanted" ? "Searching" : "Missing";
     }
     if (i.started && !i.finished) return `Page ${i.page + 1} of ${i.pages}`;
     return count(i.pages, "page");
@@ -87,6 +102,11 @@ export function today(offset = 0): string
 {
     const d = new Date();
     d.setDate(d.getDate() + offset);
+    return iso(d);
+}
+
+function iso(d: Date): string
+{
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 

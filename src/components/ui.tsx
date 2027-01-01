@@ -66,6 +66,11 @@ export function Field({label, hint, ...input}: { label: string; hint?: ReactNode
     return <label className="field"><span>{label}</span><input {...input} aria-describedby={hint ? id : undefined} className="box"/>{hint && <small id={id}>{hint}</small>}</label>;
 }
 
+export function TextField({label, hint, ...input}: { label: string; hint?: ReactNode } & React.ComponentProps<"textarea">)
+{
+    return <label className="field"><span>{label}</span><textarea rows={5} {...input} className="box h-auto! resize-y py-2.5!"/>{hint && <small>{hint}</small>}</label>;
+}
+
 export function Choice({label, hint, children, ...select}: { label: string; hint?: ReactNode } & React.ComponentProps<"select">)
 {
     return <label className="field"><span>{label}</span><select {...select} className="box">{children}</select>{hint && <small>{hint}</small>}</label>;

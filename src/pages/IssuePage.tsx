@@ -6,7 +6,7 @@ import DownloadBar from "../components/DownloadBar";
 import Icon from "../components/Icon";
 import Refile from "../components/Refile";
 import {Releases} from "../components/Releases";
-import {Bar, Button, Failed, LinkButton, Loading, Modal} from "../components/ui";
+import {Bar, Button, Failed, Field, LinkButton, Loading, Modal, TextField} from "../components/ui";
 import {api, ISSUES, issueCover, useAction, useApi, useUser} from "../lib/api";
 import {date, fullName, label, size, status} from "../lib/format";
 import type {IssueDetail, Judged} from "../lib/types";
@@ -14,7 +14,7 @@ import type {IssueDetail, Judged} from "../lib/types";
 export default function IssuePage()
 {
     const id = useParams().id!, user = useUser(), navigate = useNavigate(), get = useGet();
-    const [dialog, setDialog] = useState<"refile" | "releases" | null>(null);
+    const [dialog, setDialog] = useState<"refile" | "releases" | "edit" | null>(null);
     const query = useApi<IssueDetail>(`/issues/${id}`);
     const releases = useApi<Judged[]>(dialog === "releases" ? `/issues/${id}/releases` : null, {stale: 300_000});
     const act = useAction(({path, body}: { path: string; body?: unknown }) => api(path, {method: "POST", body}), {refresh: ISSUES});
@@ -43,7 +43,8 @@ export default function IssuePage()
                         {issue.owned && <Button icon="check" disabled={act.isPending} onClick={() => act.mutate({path: "/progress/mark", body: {mark: issue.finished ? "unread" : "read", issues: [issue.id]}})}>{issue.finished ? "Mark unread" : "Mark read"}</Button>}
                         {reading && <Button disabled={act.isPending} onClick={() => act.mutate({path: "/progress/mark", body: {mark: "hide", issues: [issue.id]}})}>Take off Continue reading</Button>}
                         {issue.wanted === "wanted" && downloads && <Button disabled={act.isPending} onClick={() => act.mutate({path: `/issues/${issue.id}/ignore`})}>Stop searching</Button>}
-                        {files.length > 0 && user.library && <Button icon="edit" onClick={() => setDialog("refile")}>Wrong comic?</Button>}
+                        {user.library && <Button icon="edit" onClick={() => setDialog("edit")}>Edit details</Button>}
+                        {files.length > 0 && user.library && <Button icon="folder" onClick={() => setDialog("refile")}>Wrong comic?</Button>}
                     </div>
                     {description && <p className="max-w-2xl whitespace-pre-line">{description}</p>}
                     {people.length > 0 && <dl className="mt-2 grid w-full max-w-2xl grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">{people.map(p => <div key={p.id}><dt className="text-sm text-mute capitalize">{p.roles}</dt><dd><Link className="font-semibold hover:underline" to={`/library?person=${p.id}`}>{p.name}</Link></dd></div>)}</dl>}
@@ -57,10 +58,43 @@ export default function IssuePage()
             </nav>
 
             <Refile open={dialog === "refile"} close={() => setDialog(null)} start={issue} busy={refile.isPending} save={b => refile.mutate({series: b.series, number: b.number, kind: b.kind, year: b.year, title: b.title})}/>
+            <EditIssue key={JSON.stringify([issue.id, issue.title, issue.store_date, issue.cover_date, description])} open={dialog === "edit"} close={() => setDialog(null)} detail={query.data}/>
             <Modal open={dialog === "releases"} close={() => setDialog(null)} title={`Releases of ${fullName(issue)}`} size="lg">
                 {releases.isPending ? <Loading label="Asking your indexers"/> : releases.error ? <Failed error={releases.error}/>
                     : releases.data.length ? <Releases list={releases.data} issue={issue.id} done={() => setDialog(null)}/> : <p className="text-mute">Your indexers have nothing that looks like it.</p>}
             </Modal>
         </main>
+    );
+}
+
+/** Write an issue's details by hand. Only what changed is sent, and stays when the comic databases are read again. */
+function EditIssue({open, close, detail}: { open: boolean; close: () => void; detail: IssueDetail })
+{
+    const {issue} = detail;
+    const before = {title: issue.title ?? "", store_date: issue.store_date ?? "", cover_date: issue.cover_date ?? "", description: detail.description ?? ""};
+    const [now, setNow] = useState(before), set = (change: Partial<typeof before>) => setNow({...now, ...change});
+    const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v.trim() !== before[k as keyof typeof before]));
+    const save = useAction(async (reset: boolean) =>
+    {
+        await api(`/issues/${issue.id}/details`, {body: reset ? {reset} : changed});
+        if (reset && detail.matched) await api(`/runs/${issue.run_id}/refresh`, {method: "POST"});
+    }, {refresh: ISSUES, done: () => { close(); toast.success("Saved"); }});
+    const dates = {pattern: "\\d{4}(-\\d{2}(-\\d{2})?)?", placeholder: "2016-06-15", title: "Year, month and day, such as 2016-06-15"};
+    return (
+        <Modal open={open} close={close} title={`Details of ${fullName(issue)}`}>
+            <form className="grid gap-5" onSubmit={e => { e.preventDefault(); save.mutate(false); }}>
+                <Field label="Title" value={now.title} onChange={e => set({title: e.target.value})}/>
+                <div className="grid grid-cols-2 gap-4">
+                    <Field label="Came out" {...dates} value={now.store_date} onChange={e => set({store_date: e.target.value})}/>
+                    <Field label="Date on the cover" {...dates} value={now.cover_date} onChange={e => set({cover_date: e.target.value})}/>
+                </div>
+                <TextField label="Description" value={now.description} onChange={e => set({description: e.target.value})}/>
+                <p className="text-sm text-mute">What you write stays when Trixtr refreshes its details.</p>
+                <div className="flex flex-wrap justify-end gap-3">
+                    {detail.edited && detail.matched && <Button className="mr-auto" icon="refresh" disabled={save.isPending} onClick={() => save.mutate(true)}>Undo all edits</Button>}
+                    <Button onClick={close}>Cancel</Button><Button type="submit" look="primary" busy={save.isPending} disabled={!Object.keys(changed).length}>Save</Button>
+                </div>
+            </form>
+        </Modal>
     );
 }

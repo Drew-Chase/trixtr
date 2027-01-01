@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {useNavigate} from "react-router-dom";
 import {api, databaseImage, ISSUES, useAction, useApi, useUser} from "../lib/api";
+import {toast} from "@heroui/react";
 import {count, date} from "../lib/format";
 import type {DiscoverData, DiscoverItem, RunHit} from "../lib/types";
 import {Cover, Strip} from "./Cards";
@@ -14,7 +15,24 @@ export function useAddRun(done: (series: number) => void)
         const made = await api<{ run: number; series: number }>("/metadata/add", {body: {source_id: hit.run.source_id}});
         if (follow) await api(`/runs/${made.run}/follow`, {body: {backlog}});
         return made;
-    }, {refresh: [...ISSUES, "discover", "metadata"], done: r => done(r.series)});
+    }, {
+        refresh: [...ISSUES, "discover", "metadata"], done: (r, {hit, follow, backlog}) =>
+        {
+            toast.success(`Added ${hit.run.name}`, {description: follow ? backlog ? "The issues already out are being searched for now." : "New issues are downloaded as they come out." : undefined});
+            done(r.series);
+        }
+    });
+}
+
+/** What to download of a run that is being added. */
+export function FollowChoice({follow, setFollow, backlog, setBacklog}: { follow: boolean; setFollow: (on: boolean) => void; backlog: boolean; setBacklog: (on: boolean) => void })
+{
+    return (
+        <div className="grid gap-3">
+            <Toggle label="Download new issues as they come out" on={follow} change={setFollow}/>
+            {follow && <Toggle label="Download the issues already out" hint="Starts right away" on={backlog} change={setBacklog}/>}
+        </div>
+    );
 }
 
 const release = (hit: RunHit | DiscoverItem): DiscoverItem["issue"] | null => "issue" in hit ? hit.issue as DiscoverItem["issue"] : null;
@@ -24,12 +42,12 @@ const named = (hit: RunHit) => `${hit.run.name}${hit.run.year ? ` (${hit.run.yea
 export function RunDialog({hit, close}: { hit: RunHit | DiscoverItem | null; close: () => void })
 {
     const user = useUser(), navigate = useNavigate();
-    const [follow, setFollow] = useState(true), [backlog, setBacklog] = useState(false);
+    const [follow, setFollow] = useState(true), [backlog, setBacklog] = useState(true);
     const go = (series: number) => { close(); navigate(`/series/${series}`); };
     const add = useAddRun(go);
     // Kept while the dialog fades out
     const [last, setLast] = useState(hit);
-    if (hit && hit !== last) { setLast(hit); setFollow(true); setBacklog(false); }
+    if (hit && hit !== last) { setLast(hit); setFollow(true); setBacklog(true); }
     const shown = hit ?? last;
     if (!shown) return null;
     const {run} = shown, issue = release(shown), cover = issue?.cover_url ?? run.cover_url;
@@ -46,10 +64,7 @@ export function RunDialog({hit, close}: { hit: RunHit | DiscoverItem | null; clo
                 </div>
             </div>
             {!shown.here && !user.library && <p className="text-mute">Ask an admin to add this series.</p>}
-            {!shown.here && user.library && user.downloads && <div className="grid gap-3">
-                <Toggle label="Follow it" hint="Download new issues as they come out" on={follow} change={setFollow}/>
-                {follow && <Toggle label="Also get the issues already out" on={backlog} change={setBacklog}/>}
-            </div>}
+            {!shown.here && user.library && user.downloads && <FollowChoice {...{follow, setFollow, backlog, setBacklog}}/>}
         </Modal>
     );
 }

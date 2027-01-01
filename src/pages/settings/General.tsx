@@ -136,7 +136,7 @@ export function Following()
     return (
         <form className="grid max-w-md gap-5" onSubmit={e => { e.preventDefault(); save.mutate(draft); }}>
             <Field label="Look at new releases every" type="number" min={5} max={1440} value={draft.feed_minutes} onChange={e => set({feed_minutes: Number(e.target.value)})} hint="Minutes"/>
-            <Field label="Searches for missing issues a day" type="number" min={0} max={1000} value={draft.daily_searches} onChange={e => set({daily_searches: Number(e.target.value)})} hint="Keep it below what your indexers allow. 0 stops them."/>
+            <Field label="Repeat searches a day" type="number" min={0} max={1000} value={draft.daily_searches} onChange={e => set({daily_searches: Number(e.target.value)})} hint="Missing issues are searched for as soon as you add a series. This is how many that weren't found are searched for again each day. 0 stops all automatic searching."/>
             <Field label="Download without asking from a score of" type="number" min={50} max={100} value={draft.auto_score} onChange={e => set({auto_score: Number(e.target.value)})} hint="Out of 100. Less certain releases wait under Downloads for your OK."/>
             <div><Button type="submit" look="primary" busy={save.isPending}>Save</Button></div>
         </form>

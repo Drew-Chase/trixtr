@@ -55,13 +55,14 @@ export const queryClient: QueryClient = new QueryClient({
 });
 
 /** Read something, by its address. The address's parts are the key, so "/series" refreshes all of them. */
-export function useApi<T>(path: string | null, options: { every?: number | false; stale?: number } = {})
+export function useApi<T>(path: string | null, options: { every?: number | false | ((data: T | undefined) => number | false); stale?: number } = {})
 {
+    const {every} = options;
     return useQuery<T>({
         queryKey: path ? [...path.split(/[/?]/).filter(Boolean)] : ["none"],
         queryFn: ({signal}) => api<T>(path!, {signal}),
         enabled: path !== null,
-        refetchInterval: options.every,
+        refetchInterval: typeof every === "function" ? q => every(q.state.data) : every,
         staleTime: options.stale
     });
 }
@@ -82,7 +83,7 @@ export function useAction<V = void, R = unknown>(run: (v: V) => Promise<R>, opti
 }
 
 /** Everything that shows issues, for when one changed. */
-export const ISSUES = ["home", "library", "series", "issues", "search", "calendar", "wanted"];
+export const ISSUES = ["home", "library", "series", "issues", "search", "calendar", "wanted", "runs"];
 
 export const useAuth = () => useQuery<AuthState>({
     queryKey: ["auth"], staleTime: Infinity,
