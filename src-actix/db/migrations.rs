@@ -60,6 +60,8 @@ const MIGRATIONS: &[&str] = &[
         year         INTEGER,
         publisher    TEXT,
         description  TEXT,
+        -- Holds the series' collected editions instead of a run's issues
+        books        INTEGER NOT NULL DEFAULT 0,
         -- "cv:796" or "metron:55"
         source_id    TEXT UNIQUE,
         issue_count  INTEGER,

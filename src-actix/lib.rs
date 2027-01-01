@@ -12,6 +12,7 @@ mod comics;
 mod config;
 mod db;
 mod indexers;
+mod library;
 mod status;
 mod tasks;
 mod usenet;
@@ -49,6 +50,13 @@ pub async fn run() -> Result<()> {
     let attempts = web::Data::new(auth::Attempts::default());
     let usenet = usenet::Usenet::new(config.clone(), db.clone());
     let indexers = indexers::Indexers::new(config.clone(), db.clone());
+    let library = library::Library::new(
+        config.clone(),
+        db.clone(),
+        util::paths::config_dir().join("cache"),
+    );
+    actix_web::rt::spawn(library.clone().run_scans());
+    actix_web::rt::spawn(library.clone().run_cache_cleanup());
     usenet.start().await?;
     actix_web::rt::spawn(tasks::run_db_maintenance(db.clone()));
 
@@ -73,6 +81,7 @@ pub async fn run() -> Result<()> {
                 .app_data(attempts.clone())
                 .app_data(web::Data::new(usenet.clone()))
                 .app_data(web::Data::new(indexers.clone()))
+                .app_data(web::Data::new(library.clone()))
                 .service(
                     web::scope("api")
                         .wrap(middleware::from_fn(auth::session::require_session))
@@ -80,6 +89,8 @@ pub async fn run() -> Result<()> {
                         .configure(auth::configure)
                         .configure(users::configure)
                         .configure(tasks::configure)
+                        .configure(library::catalog::configure)
+                        .configure(library::manage::configure)
                         .configure(usenet::configure)
                         .configure(indexers::configure),
                 )
