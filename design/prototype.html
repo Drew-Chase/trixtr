@@ -12,7 +12,7 @@
 html{color-scheme:dark;scrollbar-color:#2a3350 transparent}
 body{margin:0;background:var(--bg);color:var(--text);font:500 15px/1.5 Barlow,system-ui,sans-serif}
 /* Comic halftone behind every page, faint enough to stay behind text */
-body:before{content:"";position:fixed;inset:0;z-index:-1;background:url(halftone.svg) center/cover;opacity:.13;pointer-events:none}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:url(halftone.svg) center/cover;opacity:.07;pointer-events:none}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 :focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
 h1,h2,h3{font-family:"Barlow Condensed",Impact,sans-serif;margin:0;line-height:1.05;text-wrap:balance}
@@ -23,7 +23,7 @@ p{margin:0}
 svg{display:block}
 
 /* Buttons: always fully rounded */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:46px;padding:0 22px;border-radius:999px;font-weight:600;white-space:nowrap;background:rgba(255,255,255,.1);transition:background .15s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:46px;padding:0 22px;border-radius:999px;font-weight:600;white-space:nowrap;color:var(--text);background:rgba(255,255,255,.1);transition:background .15s}
 .btn:hover{background:rgba(255,255,255,.18)}
 .btn.primary{background:var(--blue)}.btn.primary:hover{background:#3b7dff}
 .btn.round{width:46px;padding:0}
