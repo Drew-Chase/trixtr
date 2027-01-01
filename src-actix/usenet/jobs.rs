@@ -307,6 +307,8 @@ impl Usenet {
             remove_dir(&job.work_dir).await;
         }
         info!("Removed \"{}\" from the queue", job.name);
+        // So the comic it was for stops counting as on its way
+        let _ = self.ended.send(());
         Ok(())
     }
 

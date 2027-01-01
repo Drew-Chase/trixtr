@@ -46,6 +46,9 @@ export function duration(seconds: number): string
     return `${Math.floor(seconds / 3600)} h ${Math.round(seconds % 3600 / 60)} min`;
 }
 
+/** What a download is doing, as the queue and the bars below comics say it. */
+export const DOING: Record<string, string> = {queued: "Waiting", paused: "Paused", checking: "Checking", downloading: "Downloading", verifying: "Checking files", repairing: "Repairing", unpacking: "Unpacking", moving: "Finishing", filing: "Filing", review: "Needs your OK"};
+
 const relative = new Intl.RelativeTimeFormat(undefined, {numeric: "auto"});
 /** "5 minutes ago", from Unix seconds */
 export function ago(at: number): string

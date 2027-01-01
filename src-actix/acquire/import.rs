@@ -727,6 +727,10 @@ mod tests {
             ["1downloading", "2wanted"]
         );
         assert_eq!(a.usenet.queue_list().unwrap().1.len(), 1);
+        let on_its_way = a.downloading().await.unwrap();
+        assert_eq!(on_its_way.len(), 1);
+        assert_eq!(on_its_way[0]["issue"], 1);
+        assert_eq!(on_its_way[0]["progress"], 0.0);
         // Someone took it off the queue: that isn't fought
         let id = a.usenet.queue_list().unwrap().1[0].id.clone();
         a.usenet.delete_job(&id, true).await.unwrap();
@@ -735,5 +739,6 @@ mod tests {
             all(&a, "SELECT issue_id || state FROM wanted ORDER BY 1").await,
             ["1ignored", "2wanted"]
         );
+        assert!(a.downloading().await.unwrap().is_empty());
     }
 }

@@ -4,6 +4,7 @@ import {toast} from "@heroui/react";
 import {api, ISSUES, issueCover, seriesCover, useAction, useAuth} from "../lib/api";
 import {count, fullName, label, status} from "../lib/format";
 import type {Issue, Series} from "../lib/types";
+import DownloadBar from "./DownloadBar";
 import {Bar, Button} from "./ui";
 
 /** A cover, or the name when there is no picture. */
@@ -24,7 +25,7 @@ interface Found { result: "grabbed" | "asked" | "nothing"; title?: string; count
 export function useGet()
 {
     return useAction((issue: Issue) => api<Found>(`/issues/${issue.id}/get`, {method: "POST"}), {
-        refresh: [...ISSUES, "usenet", "review"],
+        refresh: [...ISSUES, "usenet", "review", "downloading"],
         done: (r, i) =>
         {
             if (r.result === "grabbed") toast.success(`Downloading ${fullName(i)}`, {description: r.title});
@@ -58,7 +59,9 @@ export function IssueCard({issue, series = true}: { issue: Issue; /** Name the s
                     </span>}
                 </div>}
             <Link to={`/issue/${issue.id}`} className="mt-2.5 block truncate font-semibold hover:underline">{series ? issue.series : name}</Link>
-            <small className="block truncate text-[13px] text-mute">{series ? `${name}, ${status(issue).toLowerCase()}` : status(issue)}</small>
+            {issue.wanted === "downloading"
+                ? <>{series && <small className="block truncate text-[13px] text-mute">{name}</small>}<DownloadBar issue={issue.id} name={fullName(issue)}/></>
+                : <small className="block truncate text-[13px] text-mute">{series ? `${name}, ${status(issue).toLowerCase()}` : status(issue)}</small>}
         </article>
     );
 }

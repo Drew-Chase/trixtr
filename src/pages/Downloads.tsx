@@ -2,15 +2,15 @@ import {toast} from "@heroui/react";
 import {useRef, useState} from "react";
 import {Link, useParams} from "react-router-dom";
 import {Cover, IssueCard, useGet} from "../components/Cards";
+import DownloadBar from "../components/DownloadBar";
 import Refile from "../components/Refile";
 import {Releases} from "../components/Releases";
 import {Bar, Button, Empty, Failed, Field, Head, IconButton, LinkButton, Loading, Modal} from "../components/ui";
 import {api, ISSUES, issueCover, useAction, useApi, useUser} from "../lib/api";
-import {ago, count, date, duration, fullName, size, speed, today} from "../lib/format";
+import {ago, count, date, DOING, duration, fullName, size, speed, today} from "../lib/format";
 import type {HistoryItem, Issue, QueueJob, Release, Review, WaitingImport, Wanted} from "../lib/types";
 
 const TABS = [["", "Queue"], ["missing", "Missing issues"], ["calendar", "Calendar"], ["search", "Search"]];
-const WORDS: Record<string, string> = {queued: "Waiting", paused: "Paused", checking: "Checking", downloading: "Downloading", verifying: "Checking files", repairing: "Repairing", unpacking: "Unpacking", moving: "Finishing"};
 
 export default function Downloads()
 {
@@ -56,7 +56,7 @@ function Queue({nav}: { nav: React.ReactNode })
             {hold && <p role="status" className="mb-4 rounded-2xl bg-raised p-4">Downloading is waiting: {hold}</p>}
             {jobs.map(j => <div key={j.id} className="item flat">
                 <div className="min-w-0"><b className="block truncate font-semibold" title={j.name}>{j.name}</b><div className="my-2"><Bar value={j.progress} label={j.name}/></div>
-                    <p className="text-sm text-mute">{[WORDS[j.status] ?? j.status, j.waiting, j.status === "downloading" ? `${size(j.downloaded)} of ${size(j.size)}` : size(j.size), j.eta !== null && j.status === "downloading" && `${duration(j.eta)} left`, j.missing_articles > 0 && `${j.missing_articles} parts missing`].filter(Boolean).join(", ")}</p></div>
+                    <p className="text-sm text-mute">{[DOING[j.status] ?? j.status, j.waiting, j.status === "downloading" ? `${size(j.downloaded)} of ${size(j.size)}` : size(j.size), j.eta !== null && j.status === "downloading" && `${duration(j.eta)} left`, j.missing_articles > 0 && `${j.missing_articles} parts missing`].filter(Boolean).join(", ")}</p></div>
                 <div className="side">
                     <IconButton small icon={j.status === "paused" ? "play" : "pause"} label={`${j.status === "paused" ? "Resume" : "Pause"} ${j.name}`} onClick={() => act.mutate({path: `/usenet/jobs/${j.id}/${j.status === "paused" ? "resume" : "pause"}`})}/>
                     <IconButton small icon="x" label={`Remove ${j.name}`} onClick={() => setRemoving(j)}/>
@@ -120,8 +120,8 @@ function Missing({nav}: { nav: React.ReactNode })
             {wanted.isPending ? <Loading/> : wanted.error ? <Failed error={wanted.error}/> : !wanted.data.length ? <Empty title="Nothing is missing">Follow a series to have its missing issues searched for.</Empty>
                 : wanted.data.map(w => <div key={w.issue.id} className="item">
                     <Link to={`/issue/${w.issue.id}`} className="art" aria-label={fullName(w.issue)}><Cover src={issueCover(w.issue, 240)} name=""/></Link>
-                    <div className="min-w-0"><Link to={`/issue/${w.issue.id}`} className="font-semibold hover:underline">{fullName(w.issue)}</Link><p className="text-sm text-mute">{[date(w.issue.store_date ?? w.issue.cover_date), w.searched_at ? `searched ${ago(w.searched_at)}` : "not searched yet", w.waiting > 0 && `${count(w.waiting, "release")} waiting for your OK`, w.note].filter(Boolean).join(", ")}</p></div>
-                    <div className="side"><Button small disabled={ignore.isPending} onClick={() => ignore.mutate(w.issue)}>Ignore</Button><Button small look="primary" icon="search" busy={get.isPending && get.variables.id === w.issue.id} disabled={get.isPending} onClick={() => get.mutate(w.issue)}>Search now</Button></div>
+                    <div className="min-w-0"><Link to={`/issue/${w.issue.id}`} className="font-semibold hover:underline">{fullName(w.issue)}</Link><p className="text-sm text-mute">{[date(w.issue.store_date ?? w.issue.cover_date), w.searched_at ? `searched ${ago(w.searched_at)}` : "not searched yet", w.waiting > 0 && `${count(w.waiting, "release")} waiting for your OK`, w.note].filter(Boolean).join(", ")}</p>{w.issue.wanted === "downloading" && <DownloadBar issue={w.issue.id} name={fullName(w.issue)}/>}</div>
+                    <div className={`side ${w.issue.wanted === "downloading" ? "hidden!" : ""}`}><Button small disabled={ignore.isPending} onClick={() => ignore.mutate(w.issue)}>Ignore</Button><Button small look="primary" icon="search" busy={get.isPending && get.variables.id === w.issue.id} disabled={get.isPending} onClick={() => get.mutate(w.issue)}>Search now</Button></div>
                 </div>)}
         </>
     );

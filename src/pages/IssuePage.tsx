@@ -2,6 +2,7 @@ import {toast} from "@heroui/react";
 import {useState} from "react";
 import {Link, useNavigate, useParams} from "react-router-dom";
 import {Cover, useGet} from "../components/Cards";
+import DownloadBar from "../components/DownloadBar";
 import Icon from "../components/Icon";
 import Refile from "../components/Refile";
 import {Releases} from "../components/Releases";
@@ -33,6 +34,7 @@ export default function IssuePage()
                     </div>
                     <p className="flex flex-wrap gap-x-5 text-mute">{[publisher, date(issue.store_date ?? issue.cover_date), status(issue)].filter(Boolean).map(t => <span key={t}>{t}</span>)}</p>
                     {reading && <div className="w-full max-w-sm"><Bar value={100 * (issue.page + 1) / Math.max(1, issue.pages)}/></div>}
+                    {issue.wanted === "downloading" && <div className="w-full max-w-sm"><DownloadBar issue={issue.id} name={fullName(issue)}/></div>}
                     {issue.problem && <p className="text-bad">{issue.problem}</p>}
                     <div className="flex flex-wrap gap-2.5">
                         {issue.owned && <LinkButton look="primary" icon="read" to={`/read/${issue.id}`}>{reading ? "Continue reading" : issue.finished ? "Read again" : "Read"}</LinkButton>}

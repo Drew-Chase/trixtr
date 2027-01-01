@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
 use tracing::{info, warn};
 
 use crate::comics::filename::{key, parse_name};
@@ -151,6 +152,30 @@ impl Acquire {
     }
 
     /// Download a release for an issue, or for whatever it turns out to be.
+    /// Every download that isn't filed yet, with the issue it is for. Once it
+    /// left the queue it is being filed, or waits for someone to look at it.
+    pub async fn downloading(&self) -> Result<Vec<Value>> {
+        let rows: Vec<(String, Option<i64>, String)> = self
+            .db
+            .read(|c| {
+                c.prepare("SELECT job_id, issue_id, state FROM imports WHERE state IN ('downloading', 'review')")?
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                    .collect()
+            })
+            .await?;
+        let (_, queue) = self.usenet.queue_list()?;
+        Ok(rows
+            .into_iter()
+            .map(|(job, issue, state)| match queue.iter().find(|j| j.id == job) {
+                Some(j) => json!({ "job": job, "issue": issue, "status": j.status, "progress": j.progress, "eta": j.eta }),
+                None => {
+                    let status = if state == "review" { "review" } else { "filing" };
+                    json!({ "job": job, "issue": issue, "status": status, "progress": 100.0, "eta": null })
+                }
+            })
+            .collect())
+    }
+
     pub async fn grab(
         &self,
         issue: Option<i64>,

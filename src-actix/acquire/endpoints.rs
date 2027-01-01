@@ -206,6 +206,13 @@ async fn grab(
     Ok(HttpResponse::Ok().json(json!({ "job": job })))
 }
 
+/// How far each comic on its way is, for the bars below them.
+#[get("/downloading")]
+async fn downloading(req: HttpRequest, a: web::Data<Acquire>) -> Result<HttpResponse> {
+    users::current(&req)?;
+    Ok(HttpResponse::Ok().json(a.downloading().await?))
+}
+
 /// Releases that need a yes, and downloads that need a look.
 #[get("/review")]
 async fn review(req: HttpRequest, a: web::Data<Acquire>) -> Result<HttpResponse> {
@@ -379,6 +386,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .service(ignore)
         .service(releases)
         .service(grab)
+        .service(downloading)
         .service(review)
         .service(answer)
         .service(file)
