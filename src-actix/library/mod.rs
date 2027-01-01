@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::sync::Notify;
+use tokio::sync::watch;
 use tracing::warn;
 
 use crate::config::SharedConfig;
@@ -34,7 +34,7 @@ pub struct Library {
     /// One scan, import or move of files at a time.
     pub(crate) scanning: Arc<tokio::sync::Mutex<()>>,
     /// Tells whoever works on new comics that a scan ended.
-    pub(crate) scanned: Arc<Notify>,
+    pub(crate) scanned: Arc<watch::Sender<u64>>,
 }
 
 impl Library {
@@ -45,7 +45,7 @@ impl Library {
             config,
             state: Arc::default(),
             scanning: Arc::default(),
-            scanned: Arc::default(),
+            scanned: Arc::new(watch::Sender::new(0)),
         }
     }
 

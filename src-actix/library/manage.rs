@@ -303,7 +303,7 @@ async fn refile(
         })
         .await?;
     let to = to.ok_or_else(|| Error::NotFound("No such issue".into()))?;
-    lib.scanned.notify_one();
+    lib.scanned.send_modify(|n| *n += 1);
     Ok(HttpResponse::Ok().json(json!({ "issue": to })))
 }
 

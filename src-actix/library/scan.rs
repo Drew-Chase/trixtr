@@ -263,7 +263,7 @@ impl Library {
             Ok(summary) => info!("Scanned {name}: {summary}"),
             Err(e) => warn!("Scanning {name} failed: {e}"),
         }
-        self.scanned.notify_one();
+        self.scanned.send_modify(|n| *n += 1);
         result.map(|_| ())
     }
 

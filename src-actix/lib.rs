@@ -13,6 +13,7 @@ mod config;
 mod db;
 mod indexers;
 mod library;
+mod metadata;
 mod status;
 mod tasks;
 mod usenet;
@@ -57,6 +58,8 @@ pub async fn run() -> Result<()> {
     );
     actix_web::rt::spawn(library.clone().run_scans());
     actix_web::rt::spawn(library.clone().run_cache_cleanup());
+    let metadata = metadata::Metadata::new(config.clone(), db.clone(), library.clone());
+    actix_web::rt::spawn(metadata.clone().run_matching());
     usenet.start().await?;
     actix_web::rt::spawn(tasks::run_db_maintenance(db.clone()));
 
@@ -82,6 +85,7 @@ pub async fn run() -> Result<()> {
                 .app_data(web::Data::new(usenet.clone()))
                 .app_data(web::Data::new(indexers.clone()))
                 .app_data(web::Data::new(library.clone()))
+                .app_data(web::Data::new(metadata.clone()))
                 .service(
                     web::scope("api")
                         .wrap(middleware::from_fn(auth::session::require_session))
@@ -91,6 +95,7 @@ pub async fn run() -> Result<()> {
                         .configure(tasks::configure)
                         .configure(library::catalog::configure)
                         .configure(library::manage::configure)
+                        .configure(metadata::endpoints::configure)
                         .configure(usenet::configure)
                         .configure(indexers::configure),
                 )
