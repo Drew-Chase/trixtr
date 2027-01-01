@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trixtr design</title>
+<link rel="icon" href="logo/mark.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{--blue:#1f6bff;--blue-hi:#6fa0ff;--yellow:#ffd21f;--bg:#07090f;--surface:#10141e;--raised:#1a2030;--line:#232b3f;--text:#f4f6fb;--mute:#9aa6c2;--red:#ff6b6b;--gut:clamp(16px,4vw,56px);--cover:clamp(132px,13vw,196px)}
+*{box-sizing:border-box}
+html{color-scheme:dark;scrollbar-color:#2a3350 transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:500 15px/1.5 Barlow,system-ui,sans-serif}
+/* Comic halftone behind every page, faint enough to stay behind text */
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:url(halftone.svg) center/cover;opacity:.13;pointer-events:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+h1,h2,h3{font-family:"Barlow Condensed",Impact,sans-serif;margin:0;line-height:1.05;text-wrap:balance}
+h2{font-size:26px;font-weight:700}
+p{margin:0}
+.mute{color:var(--mute)}
+[hidden]{display:none!important}
+svg{display:block}
+
+/* Buttons: always fully rounded */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:46px;padding:0 22px;border-radius:999px;font-weight:600;white-space:nowrap;background:rgba(255,255,255,.1);transition:background .15s}
+.btn:hover{background:rgba(255,255,255,.18)}
+.btn.primary{background:var(--blue)}.btn.primary:hover{background:#3b7dff}
+.btn.round{width:46px;padding:0}
+.btn.small{height:36px;padding:0 16px;font-size:14px}
+.ic{width:20px;height:20px;fill:currentColor;flex:none}
+
+/* Top bar */
+.top{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;gap:32px;height:72px;padding:0 var(--gut);background:linear-gradient(#07090ff2,#07090f00)}
+.top.solid{background:#07090ff7}
+.top .logo img{height:44px;display:block}
+.top nav{display:flex;gap:4px;margin:0 auto}
+.top nav button{height:38px;padding:0 16px;border-radius:999px;color:var(--mute);font-weight:600}
+.top nav button:hover{color:var(--text)}
+.top nav [aria-current]{color:var(--text);background:rgba(255,255,255,.1)}
+.top .end{display:flex;gap:6px;align-items:center}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--raised);display:grid;place-items:center;font-weight:600;font-size:14px}
+.tabs{display:none}
+
+/* Home */
+.hero{position:relative;height:min(74vh,660px);min-height:470px;display:flex;align-items:flex-end;padding:0 var(--gut) 56px;overflow:hidden}
+.hero>svg{position:absolute;inset:0;width:100%;height:100%}
+.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#07090fe6 8%,#07090f00 58%)}
+.hero>svg,.hero:after{-webkit-mask:linear-gradient(0deg,#0000 2%,#000 52%);mask:linear-gradient(0deg,#0000 2%,#000 52%)}
+.hero>div{position:relative;z-index:1;max-width:520px;display:grid;gap:16px}
+.hero h1{font-size:clamp(56px,8vw,104px);font-weight:800;line-height:.88;text-transform:uppercase}
+.hero p{font-size:17px;color:#d5dcee}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.bar{height:5px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:9px;background:var(--yellow)}
+.row{margin-top:36px}
+.row>header{display:flex;align-items:baseline;gap:14px;padding:0 var(--gut)}
+.row>header button{color:var(--blue-hi);font-weight:600}
+.strip{display:flex;gap:16px;overflow-x:auto;padding:14px var(--gut) 10px;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding-left:var(--gut)}
+.card{width:var(--cover);flex:none;text-align:left;scroll-snap-align:start;display:block}
+.art{position:relative;aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:var(--surface);transition:transform .2s,box-shadow .2s}
+.art>svg{width:100%;height:100%}
+.card:hover .art{transform:translateY(-4px);box-shadow:0 0 0 3px var(--blue)}
+.art .bar{position:absolute;left:10px;right:10px;bottom:10px;background:#07090fb3}
+.card b{display:block;margin-top:10px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card small{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{position:absolute;bottom:10px;right:10px;background:var(--yellow);color:#07090f;font-size:12px;font-weight:600;border-radius:99px;padding:1px 9px}
+.tag.read{background:#07090fd9;color:var(--text)}
+.missing .art>svg{opacity:.22;filter:grayscale(1)}
+.missing .art{outline:2px dashed #3a4666;outline-offset:-2px}
+.missing .get{position:absolute;inset:0;display:grid;place-items:center}
+
+/* Series */
+.series{position:relative;padding:120px var(--gut) 0;display:grid;grid-template-columns:clamp(180px,22vw,300px) minmax(0,1fr);gap:36px;align-items:end}
+.backdrop{position:absolute;inset:0 0 auto;height:520px;overflow:hidden}
+.backdrop svg{width:100%;height:100%;opacity:.45}
+.backdrop{-webkit-mask:linear-gradient(0deg,#0000,#000 90%);mask:linear-gradient(0deg,#0000,#000 90%)}
+.series>*{position:relative}.series>.backdrop{position:absolute}
+.series h1{font-size:clamp(44px,6vw,80px);font-weight:800;text-transform:uppercase;line-height:.9}
+.info{display:grid;gap:16px;max-width:660px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 18px;color:#d5dcee}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{height:38px;padding:0 16px;border-radius:99px;background:var(--surface);color:var(--mute);font-weight:600}
+.chip[aria-pressed=true]{background:var(--text);color:#07090f}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cover),1fr));gap:24px 16px;padding:18px var(--gut) 0}
+.grid .card{width:auto}
+.sec{padding:44px var(--gut) 0;display:flex;gap:14px 24px;align-items:center;flex-wrap:wrap}
+.people{display:flex;flex-wrap:wrap;gap:14px 40px;padding:16px var(--gut) 0}
+
+/* Downloads and organize */
+.page{padding:112px var(--gut) 0;max-width:1180px;margin:0 auto}
+.page>header{display:flex;flex-wrap:wrap;gap:16px;align-items:end;justify-content:space-between;margin-bottom:26px}
+.page h1{font-size:44px;font-weight:800}
+.item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:18px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+.item .art{width:56px;border-radius:8px}
+.item .name{font-weight:600}
+.item .rel{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.item .bar{margin-top:10px;max-width:480px}
+.item .side{display:flex;gap:10px;align-items:center;color:var(--mute);font-variant-numeric:tabular-nums}
+.move{display:grid;grid-template-columns:28px minmax(0,1fr) 20px minmax(0,1fr);gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.move input{width:20px;height:20px;accent-color:var(--blue)}
+.move .to b{font-weight:600}
+.warn{color:var(--yellow)}
+.sticky{position:sticky;bottom:0;display:flex;gap:12px;justify-content:flex-end;align-items:center;padding:18px 0;background:var(--bg);border-top:1px solid var(--line)}
+main{padding-bottom:80px}
+
+/* Guided reader */
+.reader{position:fixed;inset:0;z-index:50;background:#000;overflow:hidden;touch-action:none;user-select:none}
+.sheet{position:absolute;left:0;top:0;width:800px;height:1200px;transform-origin:0 0;transition:transform .55s cubic-bezier(.3,.85,.25,1),clip-path .55s cubic-bezier(.3,.85,.25,1),opacity .25s}
+.reader.still .sheet{transition:opacity .2s}
+.zone{position:absolute;top:80px;bottom:110px;width:34%;cursor:pointer}
+.zone.prev{left:0}.zone.next{right:0}.zone:focus-visible{outline-offset:-6px}
+.hud{position:absolute;left:0;right:0;display:flex;align-items:center;gap:14px;padding:16px clamp(12px,2.5vw,28px);transition:opacity .25s}
+.hud.t{top:0;background:linear-gradient(#000d,#0000)}.hud.b{bottom:0;background:linear-gradient(#0000,#000d);padding-top:36px}
+.hud .ttl{min-width:0;flex:1}.hud .ttl b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hud .ttl small{color:#b5bfd6;font-size:13px}
+.reader.bare .hud{opacity:0;pointer-events:none}
+.seg{display:flex;gap:5px;flex:1}
+.seg button{flex:1;height:28px;display:flex;align-items:center}
+.seg button:before{content:"";height:5px;width:100%;border-radius:9px;background:rgba(255,255,255,.25)}
+.seg .done:before{background:var(--yellow)}
+.end-card{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center;background:#000d;padding:20px}
+.end-card .art{width:170px}
+.switch{display:flex;background:#1a2030e6;border-radius:99px;padding:4px}
+.switch button{height:34px;padding:0 14px;border-radius:99px;font-weight:600;font-size:14px;color:#b5bfd6}
+.switch [aria-pressed=true]{background:var(--blue);color:#fff}
+
+@media (max-width:760px){
+  .top{height:60px}.top nav{display:none}.top .logo img{height:36px}.top .end{margin-left:auto}
+  .tabs{display:flex;position:fixed;inset:auto 0 0;z-index:20;background:#0b0e17f2;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  .tabs button{flex:1;display:grid;justify-items:center;gap:2px;padding:6px 0;color:var(--mute);font-size:12px;font-weight:600;border-radius:14px}
+  .tabs [aria-current]{color:var(--text)}.tabs [aria-current] .ic{fill:var(--blue-hi)}
+  main{padding-bottom:110px}
+  .hero{height:78vh;padding-bottom:28px}.hero>svg{left:-30%;width:150%}
+  .hero:after{background:linear-gradient(0deg,#07090fd9,#07090f00 75%);-webkit-mask:none;mask:linear-gradient(0deg,#0000,#000 30%)}
+  .acts .primary{flex:1}
+  .series{grid-template-columns:1fr;padding-top:84px;gap:20px}.series .big{width:170px}
+  .page{padding-top:84px}
+  .item{grid-template-columns:48px minmax(0,1fr);gap:14px}.item .art{width:48px}.item .side{grid-column:2;flex-wrap:wrap}
+  .move{grid-template-columns:28px minmax(0,1fr)}.move .arrow{display:none}.move .to{grid-column:2}
+  .sticky{bottom:60px;flex-wrap:wrap}.sticky .btn{flex:1}.sticky .mute{width:100%}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hud .btn{width:42px;height:42px;padding:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.3 3 4.3v13.4c4 0 7 .7 9 2.3 2-1.600 5-2.300 9-2.300V4.300c-4 0-7 .7-9 2.200Zm1 1.700c1.500-1 3.500-1.600 6-1.800v9.400c-2.300.2-4.400.7-6 1.500Z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m9.500 18.500-6-6 1.500-1.500 4.500 4.500L19 6l1.500 1.500z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.500 3a7.500 7.500 0 0 1 5.900 12.100l4.300 4.300-1.400 1.400-4.300-4.300A7.500 7.500 0 1 1 10.500 3Zm0 2a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11Z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M11 3h2v9.200l3.500-3.500 1.400 1.400L12 16l-5.900-5.900 1.400-1.400 3.500 3.500zM4 19h16v2H4z"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 4.500 1.500 1.500-6 6 6 6-1.500 1.500-7.500-7.500z"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 4.500-1.500 1.500 6 6-6 6L9 19.500l7.500-7.500z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M12 3 3 10.500V21h7v-6h4v6h7V10.500z"/></symbol>
+  <symbol id="i-books" viewBox="0 0 24 24"><path d="M3 4h5v16H3zM10 4h5v16h-5zM16.500 5l4-1 3 15-4 1z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 5h7l2 2.500h9V19H3z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m5 6.400 1.400-1.400L12 10.600 17.600 5 19 6.400 13.400 12l5.600 5.600-1.400 1.400-5.600-5.600L6.400 19 5 17.600l5.600-5.600z"/></symbol>
+</svg>
+
+<div id="app">
+  <div class="top">
+    <button class="logo" data-go="home" aria-label="Trixtr home"><img src="logo/wordmark.svg" alt=""></button>
+    <nav aria-label="Main">
+      <button data-go="home">Home</button><button data-go="series">Library</button><button data-go="downloads">Downloads</button><button data-go="organize">Organize</button>
+    </nav>
+    <div class="end"><span class="btn round small" aria-hidden="true" style="width:36px"><svg class="ic"><use href="#i-search"/></svg></span><span class="avatar">You</span></div>
+  </div>
+  <div class="tabs" role="navigation" aria-label="Main">
+    <button data-go="home"><svg class="ic"><use href="#i-home"/></svg>Home</button>
+    <button data-go="series"><svg class="ic"><use href="#i-books"/></svg>Library</button>
+    <button data-go="downloads"><svg class="ic"><use href="#i-down"/></svg>Downloads</button>
+    <button data-go="organize"><svg class="ic"><use href="#i-folder"/></svg>Organize</button>
+  </div>
+
+  <main id="home" hidden></main>
+  <main id="series" hidden></main>
+  <main id="downloads" hidden></main>
+  <main id="organize" hidden></main>
+</div>
+
+<section class="reader" id="reader" hidden aria-label="Reader">
+  <div class="sheet" id="sheet"></div>
+  <button class="zone prev" id="zprev" aria-label="Previous panel"></button>
+  <button class="zone next" id="znext" aria-label="Next panel"></button>
+  <div class="hud t">
+    <button class="btn round" id="close" aria-label="Close reader"><svg class="ic"><use href="#i-x"/></svg></button>
+    <div class="ttl"><b>Night Ferry (2021) #4</b><small id="where" aria-live="polite"></small></div>
+    <div class="switch"><button id="mGuided" aria-pressed="true">Guided</button><button id="mPage" aria-pressed="false">Page</button></div>
+  </div>
+  <div class="end-card" id="end" hidden></div>
+  <div class="hud b">
+    <button class="btn round" id="prev" aria-label="Previous"><svg class="ic"><use href="#i-left"/></svg></button>
+    <div class="seg" id="seg"></div>
+    <button class="btn round primary" id="next" aria-label="Next"><svg class="ic"><use href="#i-right"/></svg></button>
+  </div>
+</section>
+
+<script type="module">
+import {COMICS, PAGES, cover, heroArt} from "./art.js";
+
+const $ = s => document.querySelector(s);
+const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const bar = n => `<div class="bar"><i style="width:${n}%"></i></div>`;
+
+function card({k, vary, label = "", name, sub, pct, tag, read, missing, seed = 1, go = "series"})
+{
+    const inner = `<div class="art">${cover(k, label, seed, vary)}${pct ? bar(pct) : ""}${tag ? `<span class="tag">${tag}</span>` : ""}${read ? `<span class="tag read">Read</span>` : ""}${missing ? `<span class="get"><span class="btn small">${ic("down")}Get</span></span>` : ""}</div><b>${name ?? COMICS[k].title}</b><small>${sub}</small>`;
+    return `<button class="card${missing ? " missing" : ""}" data-go="${go}">${inner}</button>`;
+}
+const row = (title, cards, all) => `<section class="row"><header><h2>${title}</h2>${all ? `<button data-go="series">See all</button>` : ""}</header><div class="strip">${cards.map(card).join("")}</div></section>`;
+
+$("#home").innerHTML = `
+  <section class="hero">${heroArt()}<div>
+    <h1>Night Ferry</h1>
+    <p>The last boat out of Lantern Bay takes one passenger a night. It has never brought one back.</p>
+    <div>${bar(38)}<p class="mute" style="font-size:14px;margin-top:8px">Issue 4, page 9 of 24</p></div>
+    <div class="acts"><button class="btn primary" data-go="reader">${ic("play")}Continue reading</button><button class="btn" data-go="series">Details</button></div>
+  </div></section>
+  ${row("Continue reading", [
+      {k: "ferry", label: "#4", sub: "Issue 4, page 9", pct: 38, seed: 4, go: "reader"},
+      {k: "voltage", label: "#12", sub: "Issue 12, page 20", pct: 83, seed: 2, go: "reader"},
+      {k: "king", label: "VOL. 2", sub: "Vol. 2, page 41", pct: 27, seed: 3, go: "reader"},
+      {k: "orbit", label: "#1", sub: "Issue 1, page 3", pct: 12, seed: 6, go: "reader"}])}
+  ${row("New issues you follow", [
+      {k: "vigil", label: "#31", sub: "Issue 31, today", tag: "New", seed: 7},
+      {k: "sleepless", label: "#8", sub: "Issue 8, today", tag: "New", seed: 2},
+      {k: "harbor", label: "#16", sub: "Issue 16, Wednesday", tag: "New", seed: 5},
+      {k: "saint", label: "#3", sub: "Issue 3, Wednesday", tag: "New", seed: 1},
+      {k: "meridian", label: "#22", sub: "Issue 22, last week", seed: 4}])}
+  ${row("Recently added", ["tide", "witness", "hollow", "harbor", "orbit", "voltage", "vigil", "king"].map((k, i) => ({k, label: `#${i + 1}`, sub: `${4 + i * 3} issues`, seed: i + 3})), true)}
+  ${["Lantern", "Ampersand", "Quarto"].map((p, n) => row(p, Object.keys(COMICS).filter(k => COMICS[k].pub === p).map((k, i) => ({k, sub: `${12 + i * 9} issues`, seed: n * 4 + i + 1})), true)).join("")}`;
+
+const RUNS = {"2021": 9, "2014": 6};
+let run = "2021";
+function series()
+{
+    const n = RUNS[run];
+    const issues = Array.from({length: n}, (_, i) =>
+    {
+        const no = i + 1, now = run === "2021";
+        return {k: "ferry", vary: true, label: `#${no}`, name: `Issue ${no}`, seed: no + (now ? 0 : 20), go: "reader",
+            sub: now && no === 4 ? "Page 9 of 24" : now && no === 7 ? "Missing" : "24 pages", read: !now || no < 4, pct: now && no === 4 ? 38 : 0, missing: now && no === 7, tag: now && no === 9 ? "New" : ""};
+    });
+    $("#series").innerHTML = `
+    <section class="series"><div class="backdrop">${heroArt()}</div>
+      <div class="art big">${cover("ferry", "#4", 4)}</div>
+      <div class="info"><h1>Night Ferry</h1>
+        <div class="facts"><span>Lantern</span><span>2014 to now</span><span>15 issues</span><span>Horror, mystery</span></div>
+        <p>The last boat out of Lantern Bay takes one passenger a night. It has never brought one back. Mara Quill buys a ticket anyway.</p>
+        <div class="acts"><button class="btn primary" data-go="reader">${ic("play")}Continue issue 4</button><button class="btn" id="follow" aria-pressed="true">${ic("check")}Following</button></div>
+      </div></section>
+    <div class="sec"><h2>Runs</h2><div class="chips">${Object.keys(RUNS).map(y => `<button class="chip" data-run="${y}" aria-pressed="${y === run}">Night Ferry (${y})</button>`).join("")}</div></div>
+    <div class="grid">${issues.map(card).join("")}</div>
+    <section class="row"><header><h2>Collected editions</h2></header><div class="strip">${[
+        {k: "ferry", label: "VOL. 1", name: "Vol. 1: One Way", sub: "Collects 1 to 6", seed: 12, go: "reader"},
+        {k: "ferry", label: "VOL. 2", name: "Vol. 2: Low Water", sub: "Collects 7 to 12", seed: 15, missing: true, go: "reader"}].map(card).join("")}</div></section>
+    <div class="sec"><h2>Creators</h2></div>
+    <div class="people">${[["Ines Okafor", "Writer"], ["Tomas Reyl", "Artist"], ["June Adeyemi", "Colors"], ["P. Lindqvist", "Letters"]].map(([a, b]) => `<div><b style="font-weight:600">${a}</b><br><span class="mute">${b}</span></div>`).join("")}</div>`;
+}
+series();
+
+const Q = [
+    ["ferry", "#7", "Night Ferry (2021) #7", "Night.Ferry.007.2021.Digital.COMIC", 64, "38 of 59 MB", "1 min left"],
+    ["tide", "VOL. 1", "Dead Tide Vol. 1", "Quarto-Dead.Tide.Vol.01.2025.HYBRID.COMIC", 0, "78 MB", "Waiting"],
+    ["sleepless", "#8", "Sleepless (2024) #8", "Sleepless.008.2026.Digital.COMIC", 100, "Unpacking", ""],
+];
+$("#downloads").innerHTML = `<div class="page"><header><div><h1>Downloads</h1><p class="mute">18.4 MB/s, 3 comics in the queue</p></div><div class="acts"><button class="btn">${ic("pause")}Pause all</button><button class="btn primary">${ic("plus")}Add NZB</button></div></header>
+  ${Q.map(([k, l, n, rel, p, size, left], i) => `<div class="item"><div class="art">${cover(k, l, i + 7)}</div><div><div class="name">${n}</div><div class="rel">${rel}</div>${p ? bar(p) : ""}</div><div class="side"><span>${size}</span><span>${left}</span><button class="btn round small" style="width:36px" aria-label="Remove ${n}">${ic("x")}</button></div></div>`).join("")}
+  <h2 style="margin:44px 0 16px">Needs your OK</h2>
+  <div class="item"><div class="art">${cover("harbor", "#17", 9)}</div><div><div class="name">Is this Glass Harbor (2023) #17?</div><div class="rel">Glass.Harbor.17.of.17.c2c.COMIC</div><p class="warn" style="font-size:14px">The release doesn't give a year, and two runs have an issue 17.</p></div><div class="side"><button class="btn small">No</button><button class="btn small primary">Yes, download</button></div></div>
+  <h2 style="margin:44px 0 16px">Finished</h2>
+  ${[["vigil", "#31", "Vigil (2023) #31", "Today, 42 MB"], ["saint", "#3", "Saint Static (2026) #3", "Wednesday, 61 MB"]].map(([k, l, n, s], i) => `<div class="item"><div class="art">${cover(k, l, i + 2)}</div><div><div class="name">${n}</div><div class="rel">${s}</div></div><div class="side"><button class="btn small" data-go="reader">Read</button></div></div>`).join("")}</div>`;
+
+const M = [
+    ["comics/night ferry 01 (2021) (digital).cbr", "Lantern/Night Ferry (2021)/", "Night Ferry (2021) #001.cbr"],
+    ["comics/night ferry 02 (2021) (digital).cbr", "Lantern/Night Ferry (2021)/", "Night Ferry (2021) #002.cbr"],
+    ["comics/new/Voltage_012.cbz", "Ampersand/Voltage (2019)/", "Voltage (2019) #012.cbz"],
+    ["comics/Paper King TPB v2.pdf", "Quarto/The Paper King (2020)/", "The Paper King Vol. 02 - Ash Wednesday (2020).pdf"],
+];
+$("#organize").innerHTML = `<div class="page"><header><div><h1>Organize files</h1><p class="mute">Nothing moves until you approve it. You can undo every move.</p></div></header>
+  ${M.map(([a, d, b], i) => `<label class="move"><input type="checkbox" checked aria-label="Include ${b}"><span class="mute">${a}</span><span class="arrow mute">${ic("right")}</span><span class="to"><span class="mute">${d}</span><b>${b}</b></span></label>`).join("")}
+  <label class="move"><input type="checkbox" disabled aria-label="Cannot move Vigil 031"><span class="mute">comics/old/vigil 031 copy.cbz</span><span class="arrow mute">${ic("right")}</span><span class="to warn">Skipped. Vigil (2023) #031.cbz is already there and won't be overwritten.</span></label>
+  <div class="sticky"><span class="mute" id="count"></span><button class="btn" data-go="home">Cancel</button><button class="btn primary" id="move"></button></div></div>`;
+function count()
+{
+    const n = document.querySelectorAll("#organize input:checked").length;
+    $("#count").textContent = `${n} of ${M.length + 1} files selected`;
+    $("#move").textContent = `Move ${n} ${n === 1 ? "file" : "files"}`;
+}
+$("#organize").addEventListener("change", count);
+count();
+
+/* ── Navigation ───────────────────────────────────────────────────────── */
+let back = "home";
+function show(name)
+{
+    if (!["home", "series", "downloads", "organize", "reader"].includes(name)) name = "home";
+    const reading = name === "reader";
+    $("#reader").hidden = !reading;
+    document.documentElement.style.overflow = reading ? "hidden" : "";
+    if (!reading) back = name;
+    for (const m of document.querySelectorAll("main")) m.hidden = m.id !== back;
+    for (const b of document.querySelectorAll(".top nav button,.tabs button")) b.toggleAttribute("aria-current", b.dataset.go === back);
+    if (reading) { still(); wake(); } else scrollTo(0, 0);
+}
+addEventListener("hashchange", () => show(location.hash.slice(1)));
+document.addEventListener("click", e =>
+{
+    const go = e.target.closest("[data-go]"), r = e.target.closest("[data-run]"), f = e.target.closest("#follow");
+    if (go) location.hash = go.dataset.go;
+    if (r) { run = r.dataset.run; const y = scrollY; series(); scrollTo(0, y); }
+    if (f) { const on = f.getAttribute("aria-pressed") !== "true"; f.setAttribute("aria-pressed", on); f.innerHTML = on ? `${ic("check")}Following` : `${ic("plus")}Follow`; }
+});
+
+/* ── Guided view ──────────────────────────────────────────────────────── */
+// Panel -1 is the whole page, shown before its panels.
+let page = 0, panel = -1, guided = true, bareTimer;
+const R = $("#reader"), sheet = $("#sheet");
+
+function draw()
+{
+    const {panels, svg} = PAGES[page];
+    if (sheet.dataset.page !== String(page)) { sheet.innerHTML = svg; sheet.dataset.page = page; }
+    const whole = !guided || panel < 0;
+    const [x, y, w, h] = whole ? [0, 0, 800, 1200] : panels[panel];
+    const W = innerWidth, H = innerHeight, phone = W < 760;
+    const padX = phone ? 10 : 40, padY = whole ? 16 : phone ? 76 : 70;
+    const s = Math.min((W - padX * 2) / w, (H - padY * 2) / h);
+    // The page moves and scales while the mask opens or closes to the panel's shape.
+    sheet.style.transform = `translate(${W / 2 - (x + w / 2) * s}px,${H / 2 - (y + h / 2) * s}px) scale(${s})`;
+    sheet.style.clipPath = `inset(${y}px ${800 - x - w}px ${1200 - y - h}px ${x}px round ${whole ? 0 : 6}px)`;
+    $("#where").textContent = `Page ${page + 9} of 24${whole ? "" : `, panel ${panel + 1} of ${panels.length}`}`;
+    $("#seg").innerHTML = (guided ? [-1, ...panels.keys()] : [-1]).map(i => `<button data-p="${i}" class="${i <= panel || !guided ? "done" : ""}" aria-label="${i < 0 ? "Whole page" : `Panel ${i + 1}`}"></button>`).join("");
+    $("#mGuided").setAttribute("aria-pressed", guided);
+    $("#mPage").setAttribute("aria-pressed", !guided);
+}
+function still() { R.classList.add("still"); draw(); requestAnimationFrame(() => requestAnimationFrame(() => R.classList.remove("still"))); }
+function turn(to, at) { page = to; panel = at; still(); }
+function step(d)
+{
+    if (!$("#end").hidden) { $("#end").hidden = d < 0; return; }
+    const last = PAGES[page].panels.length - 1;
+    if (guided && panel + d >= -1 && panel + d <= last) { panel += d; draw(); }
+    else if (!PAGES[page + d] && d > 0) $("#end").hidden = false;
+    else if (PAGES[page + d]) turn(page + d, guided && d < 0 ? PAGES[page + d].panels.length - 1 : -1);
+}
+function wake() { R.classList.remove("bare"); clearTimeout(bareTimer); bareTimer = setTimeout(() => R.contains(document.activeElement) && document.activeElement.matches(":focus-visible") || R.classList.add("bare"), 3500); }
+$("#end").innerHTML = `<p class="mute">You finished issue 4</p><div class="art">${cover("ferry", "#5", 5, true)}</div><h2>Night Ferry (2021) #5</h2><div class="acts"><button class="btn primary" id="again">${ic("play")}Read issue 5</button><button class="btn" id="done">Back to series</button></div>`;
+$("#again").onclick = () => { $("#end").hidden = true; turn(0, -1); };
+$("#done").onclick = () => { $("#end").hidden = true; turn(0, -1); location.hash = "series"; };
+const leave = () => { location.hash = back; };
+
+$("#next").onclick = $("#znext").onclick = () => step(1);
+$("#prev").onclick = $("#zprev").onclick = () => step(-1);
+$("#close").onclick = leave;
+$("#mGuided").onclick = () => { guided = true; panel = Math.max(panel, 0); draw(); };
+$("#mPage").onclick = () => { guided = false; draw(); };
+$("#seg").onclick = e => { const b = e.target.closest("[data-p]"); if (b) { panel = +b.dataset.p; draw(); } };
+R.addEventListener("pointermove", wake);
+let down = null;
+R.addEventListener("pointerdown", e => { down = e.clientX; wake(); });
+R.addEventListener("click", e => { if (down !== null && Math.abs(e.clientX - down) > 50) { e.stopPropagation(); step(e.clientX < down ? 1 : -1); } down = null; }, true);
+addEventListener("keydown", e =>
+{
+    if (R.hidden) return;
+    if (["ArrowRight", "ArrowDown", "PageDown"].includes(e.key)) step(1);
+    else if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) step(-1);
+    else if (e.key === "Escape") leave();
+    else return;
+    e.preventDefault();
+});
+addEventListener("resize", () => R.hidden || still());
+addEventListener("scroll", () => $(".top").classList.toggle("solid", scrollY > 40), {passive: true});
+show(location.hash.slice(1) || "home");
+</script>
+</body>
+</html>
