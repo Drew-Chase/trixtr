@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::lane::For;
-use super::{DAY, Metadata};
+use super::{DAY, Metadata, discover};
 use crate::comics::filename::key;
 use crate::http_error::{Error, Result};
 use crate::library::catalog;
@@ -36,7 +36,7 @@ async fn search(
     }
     let (mut found, mut failed) = (Vec::new(), None);
     for source in sources {
-        match meta.find_runs(source, &q, For::Person).await {
+        match meta.search_runs(source, &q, For::Person).await {
             Ok(f) => found.extend(f),
             Err(e) => failed = Some(e),
         }
@@ -63,14 +63,7 @@ async fn search(
         .read(move |c| {
             found
                 .iter()
-                .map(|f| {
-                    let here: Option<(i64, i64)> = c
-                        .query_row("SELECT id, series_id FROM runs WHERE source_id = ?1", [&f.source_id], |r| {
-                            Ok((r.get(0)?, r.get(1)?))
-                        })
-                        .optional()?;
-                    Ok(json!({ "run": f, "here": here.map(|(run, series)| json!({ "run": run, "series": series })) }))
-                })
+                .map(|f| Ok(json!({ "run": f, "here": discover::here(c, &f.source_id)? })))
                 .collect()
         })
         .await?;
@@ -80,6 +73,7 @@ async fn search(
 #[derive(Deserialize)]
 struct ImageQuery {
     url: String,
+    w: Option<u32>,
 }
 
 /// A cover from a comic database, for search results. Only from their own
@@ -102,9 +96,18 @@ async fn image(
             "Only covers of the comic databases".into(),
         ));
     }
-    Ok(catalog::send(
-        meta.library.pages.remote(url.as_str(), 240).await?,
-    ))
+    let (pages, width) = (&meta.library.pages, q.w.unwrap_or(240).clamp(1, 960));
+    // Comic Vine's originals can be many megabytes; it has smaller copies
+    let smaller = url
+        .as_str()
+        .replace("/uploads/original/", "/uploads/scale_large/");
+    if width <= 480
+        && smaller != url.as_str()
+        && let Ok(image) = pages.remote(&smaller, width).await
+    {
+        return Ok(catalog::send(image));
+    }
+    Ok(catalog::send(pages.remote(url.as_str(), width).await?))
 }
 
 #[derive(Deserialize)]
@@ -267,6 +270,7 @@ async fn add(
 pub fn configure(cfg: &mut web::ServiceConfig) {
     cfg.service(search)
         .service(image)
+        .service(discover::discover)
         .service(add)
         .service(fix_match)
         .service(unmatch)

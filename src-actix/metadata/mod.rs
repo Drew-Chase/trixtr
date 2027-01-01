@@ -3,17 +3,19 @@
 //! - `lane`: keeps to their limits
 //! - `comicvine`, `metron`: reading their answers
 //! - `matching`: which run a comic belongs to, and filling the library in
+//! - `discover`: what just came out and what is coming, for the home page
 //! - `endpoints`: search, Fix Match and adding series (`/api`)
 //!
 //! Every answer is kept in the database, so nothing is asked twice.
 
 pub mod comicvine;
+pub mod discover;
 pub mod endpoints;
 pub mod lane;
 pub mod matching;
 pub mod metron;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rusqlite::{OptionalExtension, params};
@@ -21,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::debug;
 
+use crate::comics::filename::key;
 use crate::config::SharedConfig;
 use crate::config::models::MetadataConfig;
 use crate::db::Db;
@@ -30,6 +33,8 @@ use crate::library::store::now;
 use lane::{For, Lane, Limits};
 
 const DAY: i64 = 86_400;
+/// What is asked of Comic Vine about a run.
+const RUN_FIELDS: &str = "id,name,start_year,publisher,count_of_issues,image,description,deck";
 
 /// A run as a comic database lists it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -94,6 +99,19 @@ pub struct Metadata {
     http: reqwest::Client,
     lanes: Arc<(Lane, Lane)>,
     urls: (String, String),
+    discover_task: Arc<crate::tasks::Task>,
+    /// Why Discover could not be made, until it is tried again.
+    discover_error: Arc<Mutex<Option<String>>>,
+}
+
+/// Whether every word is somewhere in the name, however either is punctuated:
+/// "batman off world" fits "Batman: Off-World".
+fn has_words(name: &str, words: &str) -> bool {
+    let name = key(name);
+    words
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
+        .map(key)
+        .all(|w| w == "the" || name.contains(&w))
 }
 
 impl Metadata {
@@ -134,6 +152,13 @@ impl Metadata {
                 ),
             )),
             urls: (cv.into(), metron.into()),
+            discover_task: crate::tasks::register(
+                "discover",
+                "Discover",
+                "Reads what just came out and what is coming for the home page",
+                true,
+            ),
+            discover_error: Arc::default(),
         }
     }
 
@@ -350,8 +375,66 @@ impl Metadata {
         Ok(answer["results"].as_array().map_or(0, Vec::len))
     }
 
-    /// Runs whose name has these words.
+    /// What someone typed, by its words. Comic Vine's filters want the very
+    /// text of the name, punctuation and all; its search doesn't.
+    pub async fn search_runs(&self, source: Source, text: &str, who: For) -> Result<Vec<FoundRun>> {
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.is_empty() {
+            return Ok(Vec::new());
+        }
+        if source == Source::ComicVine {
+            let query = [
+                ("query", text.clone()),
+                ("resources", "volume".to_string()),
+                ("limit", comicvine::PAGE.to_string()),
+                ("page", "1".to_string()),
+                ("field_list", RUN_FIELDS.to_string()),
+            ];
+            let answer = self
+                .ask(source, "search", "/search/", &query, 7 * DAY, who)
+                .await?;
+            let mut found: Vec<FoundRun> = answer["results"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(comicvine::run)
+                .collect();
+            // It also lists what has just one of the words
+            if found.iter().any(|f| has_words(&f.name, &text)) {
+                found.retain(|f| has_words(&f.name, &text));
+            } else {
+                found.truncate(20);
+            }
+            return Ok(found);
+        }
+        let found = self.named_runs(source, &text, who).await?;
+        if !found.is_empty() {
+            return Ok(found);
+        }
+        let Some(longest) = text
+            .split(|c: char| !c.is_alphanumeric())
+            .max_by_key(|w| w.len())
+            .filter(|w| *w != text)
+        else {
+            return Ok(found);
+        };
+        let mut found = self.named_runs(source, longest, who).await?;
+        found.retain(|f| has_words(&f.name, &text));
+        Ok(found)
+    }
+
+    /// Every run of that name, for matching.
     pub async fn find_runs(&self, source: Source, name: &str, who: For) -> Result<Vec<FoundRun>> {
+        let mut found = self.named_runs(source, name, who).await?;
+        let wanted = key(name);
+        if !found.iter().any(|f| key(&f.name) == wanted) {
+            found.extend(self.search_runs(source, name, who).await?);
+        }
+        Ok(found)
+    }
+
+    /// Runs with this text in their name.
+    async fn named_runs(&self, source: Source, name: &str, who: For) -> Result<Vec<FoundRun>> {
         // Commas split filters there
         let name = name.replace([',', ':', '|'], " ");
         let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -362,11 +445,7 @@ impl Metadata {
             Source::ComicVine => {
                 let query = [
                     ("filter", format!("name:{name}")),
-                    (
-                        "field_list",
-                        "id,name,start_year,publisher,count_of_issues,image,description,deck"
-                            .into(),
-                    ),
+                    ("field_list", RUN_FIELDS.into()),
                 ];
                 self.list(source, "volumes", "/volumes/", &query, 4, 7 * DAY, who)
                     .await?
@@ -396,11 +475,7 @@ impl Metadata {
         let (source, n) = split_id(id)?;
         let found = match source {
             Source::ComicVine => {
-                let query = [(
-                    "field_list",
-                    "id,name,start_year,publisher,count_of_issues,image,description,deck"
-                        .to_string(),
-                )];
+                let query = [("field_list", RUN_FIELDS.to_string())];
                 let v = self
                     .ask(
                         source,

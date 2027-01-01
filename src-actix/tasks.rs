@@ -152,6 +152,11 @@ impl Task {
         self.wake.notified().await;
     }
 
+    /// Run now rather than at the next turn.
+    pub fn wake(&self) {
+        self.wake.notify_one();
+    }
+
     /// Note something worth seeing in the task's log.
     pub fn note(&self, message: impl Into<String>) {
         let message = message.into();

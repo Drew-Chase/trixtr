@@ -19,7 +19,7 @@ use crate::library::store::{self, now, same_publisher, year_of};
 
 /// Publishers of the English originals. The databases also list dozens of
 /// translated editions under the same name.
-const MAJOR: &[&str] = &[
+pub const MAJOR: &[&str] = &[
     "DC Comics",
     "Marvel",
     "Image",
@@ -722,6 +722,55 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(year, Some(2011));
+    }
+
+    #[actix_web::test]
+    async fn searching_looks_past_punctuation() {
+        let t = Temp::new();
+        let server = MockServer::start().await;
+        let ok = |results: serde_json::Value| {
+            ResponseTemplate::new(200).set_body_json(json!({
+                "status_code": 1, "number_of_total_results": 3, "results": results
+            }))
+        };
+        // Its filters take the name to the letter
+        Mock::given(path("/volumes/"))
+            .respond_with(ok(json!([])))
+            .mount(&server)
+            .await;
+        Mock::given(path("/search/"))
+            .and(query_param("resources", "volume"))
+            .respond_with(ok(json!([
+                { "id": 1, "name": "Batman: Off-World", "start_year": "2024", "count_of_issues": 6 },
+                { "id": 2, "name": "World's Finest", "start_year": "2022", "count_of_issues": 30 },
+                { "id": 3, "name": "Batman", "start_year": "2016", "count_of_issues": 160 }
+            ])))
+            .mount(&server)
+            .await;
+        let (meta, _) = service(&t, &server).await;
+        let source = super::super::Source::ComicVine;
+        for text in [
+            "Batman Off World",
+            "batman: off-world",
+            "offworld",
+            "Batman off",
+        ] {
+            let found = meta.search_runs(source, text, For::Person).await.unwrap();
+            let names: Vec<&str> = found.iter().map(|f| f.name.as_str()).collect();
+            assert_eq!(names, ["Batman: Off-World"], "{text}");
+        }
+        // Nothing has all the words, so what it has is shown
+        let found = meta
+            .search_runs(source, "Batman Off Planet", For::Person)
+            .await
+            .unwrap();
+        assert_eq!(found.len(), 3);
+        // Comics named without the colon are matched as well
+        let found = meta
+            .find_runs(source, "Batman Off World", For::Background)
+            .await
+            .unwrap();
+        assert_eq!(found[0].source_id, "cv:1");
     }
 
     #[actix_web::test]

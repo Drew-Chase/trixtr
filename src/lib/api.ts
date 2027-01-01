@@ -106,4 +106,4 @@ export const coverUrl = (issue: number, version: string | null, w = 480) => `/ap
 export const issueCover = (i: Issue, w?: number) => i.cover ? coverUrl(i.id, i.cover, w) : null;
 export const seriesCover = (s: Series, w?: number) => s.cover_issue ? coverUrl(s.cover_issue, s.cover, w) : null;
 export const pageUrl = (file: { id: number; version: number }, page: number, w?: number) => `/api/files/${file.id}/pages/${page}?v=${file.version}${w ? `&w=${w}` : ""}`;
-export const databaseImage = (url: string) => `/api/metadata/image?url=${encodeURIComponent(url)}`;
+export const databaseImage = (url: string, w?: number) => `/api/metadata/image?url=${encodeURIComponent(url)}${w ? `&w=${w}` : ""}`;

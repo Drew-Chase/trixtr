@@ -49,6 +49,9 @@ export interface PagePanels { source: "model" | "gutters" | "manual"; width: num
 
 export interface FoundRun { source_id: string; name: string; year: number | null; publisher: string | null; issue_count: number | null; cover_url: string | null; description: string | null; }
 export interface RunHit { run: FoundRun; here: { run: number; series: number } | null; }
+/** metadata/discover.rs */
+export interface DiscoverItem extends RunHit { issue: { number: string; title: string | null; store_date: string; cover_url: string | null }; }
+export interface DiscoverData { state: "off" | "making" | "ready"; rows: { key: string; title: string; items: DiscoverItem[] }[]; }
 
 export interface QueueJob {
     id: string; name: string; status: string; size: number; downloaded: number; progress: number; eta: number | null;

@@ -63,6 +63,7 @@ pub async fn run() -> Result<()> {
     actix_web::rt::spawn(library.clone().run_cache_cleanup());
     let metadata = metadata::Metadata::new(config.clone(), db.clone(), library.clone());
     actix_web::rt::spawn(metadata.clone().run_matching());
+    actix_web::rt::spawn(metadata.clone().run_discover());
     let panels = panels::Panels::new(
         db.clone(),
         library.clone(),

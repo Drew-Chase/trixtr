@@ -40,7 +40,7 @@ Key facts:
 - **Look:** dark only, with faint blue comic halftone dots behind pages. Blue `#1F6BFF` is for actions; yellow `#FFD21F` is only
   for progress, "new" and focus. Background `#07090F`, surface `#10141E`.
 - **Backend modules:** `comics` (archives, names), `library` (scan, catalog, pages, organize),
-  `metadata` (Comic Vine, Metron), `panels`, `acquire` (follow, search, import), `usenet`, `indexers`.
+  `metadata` (Comic Vine, Metron, Discover), `panels`, `acquire` (follow, search, import), `usenet`, `indexers`.
 - **Frontend:** `src/lib/types.ts` mirrors the API by hand; `src/reader` is the reader and panel editor.
 - **Status:** built, and checked with made-up comics and fake services only. The
   roadmap says what is still unproven. Not decided yet: automated tests in CI,

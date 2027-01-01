@@ -1,9 +1,10 @@
 import {useEffect, useState} from "react";
 import {IssueCard, SeriesCard, Strip} from "../components/Cards";
-import {Bar, Empty, Failed, LinkButton, Loading} from "../components/ui";
-import {issueCover, useApi, useUser} from "../lib/api";
+import {Discover, RunDialog, useDiscover} from "../components/Discover";
+import {Bar, Button, Empty, Failed, LinkButton, Loading} from "../components/ui";
+import {databaseImage, issueCover, useApi, useUser} from "../lib/api";
 import {label, status} from "../lib/format";
-import type {Hero as HeroData, HomeData} from "../lib/types";
+import type {DiscoverItem, Hero as HeroData, HomeData} from "../lib/types";
 
 /** A wide panel from the comic, or its cover out of focus until one is found. */
 function Backdrop({hero}: { hero: HeroData })
@@ -52,17 +53,44 @@ function Hero({heroes}: { heroes: HeroData[] })
     );
 }
 
+/** A new series at the top, while there is nothing of one's own to show there. */
+function NewHero({item, open}: { item: DiscoverItem; open: () => void })
+{
+    const {run, issue} = item, url = issue.cover_url ?? run.cover_url, cover = url && databaseImage(url, 480);
+    return (
+        <section aria-label="Featured" className="gutter relative flex min-h-[64vh] items-end overflow-hidden pt-24 pb-7 md:min-h-[min(70vh,600px)] md:pb-14">
+            {cover && <div className="absolute inset-0 [mask:linear-gradient(0deg,transparent_2%,#000_52%)]"><img src={cover} alt="" className="size-full scale-110 object-cover opacity-40 blur-2xl"/></div>}
+            <div className="relative flex w-full items-end justify-between gap-10">
+                <div className="grid max-w-[560px] gap-4">
+                    <h1 className="line-clamp-3 text-[clamp(44px,6vw,80px)] leading-[.9] font-extrabold uppercase">{run.name}</h1>
+                    {run.description && <p className="line-clamp-3 text-[17px] text-[#d5dcee]">{run.description}</p>}
+                    <p className="text-sm text-[#b5bfd6]">{["New series", run.publisher].filter(Boolean).join(", ")}</p>
+                    <div><Button look="primary" icon="plus" onClick={open}>See the series</Button></div>
+                </div>
+                {cover && <img src={cover} alt="" className="hidden aspect-[2/3] w-[clamp(200px,20vw,290px)] flex-none rounded-2xl object-cover md:block"/>}
+            </div>
+        </section>
+    );
+}
+
 export default function Home()
 {
-    const user = useUser(), home = useApi<HomeData>("/home");
+    const user = useUser(), home = useApi<HomeData>("/home"), discover = useDiscover();
+    const [shown, setShown] = useState<DiscoverItem | null>(null);
     if (home.isPending) return <Loading/>;
     if (home.error) return <div className="page"><Failed error={home.error} retry={() => void home.refetch()}/></div>;
     const {hero, rows, libraries} = home.data;
+    const more = <><Discover data={discover.data} error={discover.error} open={setShown}/><RunDialog hit={shown} close={() => setShown(null)}/></>;
+    const fresh = discover.data?.rows ?? [], first = (fresh.find(r => r.key === "first") ?? fresh[0])?.items;
+    const featured = first?.find(i => i.run.description && i.issue.cover_url) ?? first?.[0];
     if (!rows.length) return (
-        <main className="page">
+        <main className="pb-28 md:pb-20">
+            {featured ? <NewHero item={featured} open={() => setShown(featured)}/> : <div className="h-20"/>}
+            {libraries > 0 && more}
             {libraries === 0
                 ? <Empty title="Where are your comics?" action={user.admin && <LinkButton look="primary" icon="folder" to="/settings/library">Add a folder</LinkButton>}>{user.admin ? "Add the folder they're in. Trixtr reads CBZ, CBR and PDF files, and changes nothing in it." : "An admin has to add a folder of comics first."}</Empty>
                 : <Empty title="No comics yet" action={user.admin && <LinkButton to="/settings/library">Library folders</LinkButton>}>Comics appear here as the scan finds them.</Empty>}
+            {libraries === 0 && more}
         </main>
     );
     return (
@@ -72,6 +100,7 @@ export default function Home()
                 {row.issues?.map(i => <IssueCard key={i.id} issue={i}/>)}
                 {row.series?.map(s => <SeriesCard key={s.id} series={s}/>)}
             </Strip>)}
+            {more}
         </main>
     );
 }
