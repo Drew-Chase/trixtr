@@ -16,11 +16,33 @@ CB7 and CBT files are listed but can't be opened.
 
 ## Running it
 
+Get the newest version from the [releases page](https://github.com/Drew-Chase/trixtr/releases/latest), or with the commands below. Then open <http://localhost:3699>, make the admin account and add the folder your comics are in.
+
+### Windows
+
+Run `trixtr-…-windows-x86_64-setup.exe`, or the `.msi` if you prefer. Neither needs admin rights. Trixtr starts when you sign in, in a minimized window; closing that window stops it.
+
+The `portable.zip` needs no installing: unpack it and start `trixtr.exe`.
+
+### Linux
+
+```sh
+curl -fsSL https://github.com/Drew-Chase/trixtr/releases/latest/download/installer.sh | sh
+```
+
+This installs Trixtr for you and runs it as a service. Run as root, it makes a service for the whole system, with a user of its own that has to be able to read your comics. To see its options, or to remove Trixtr:
+
+```sh
+curl -fsSL https://github.com/Drew-Chase/trixtr/releases/latest/download/installer.sh | sh -s -- --help
+curl -fsSL https://github.com/Drew-Chase/trixtr/releases/latest/download/installer.sh | sh -s -- --uninstall
+```
+
+It needs an x86_64 or ARM64 system with glibc 2.39 or newer, such as Ubuntu 24.04, Debian 13 or Fedora 40. On older ones, use Docker.
+
 ### Docker
 
 ```sh
-docker build -t trixtr .
-docker run -d --name trixtr -p 3699:3699 -v trixtr-config:/config -v /path/to/comics:/comics trixtr
+docker run -d --name trixtr -p 3699:3699 -v trixtr-config:/config -v /path/to/comics:/comics --restart unless-stopped ghcr.io/drew-chase/trixtr:latest
 ```
 
 It runs as user 568. That user needs to be able to read your comics, and to write to their folder if Trixtr should organize or download into it. Choose another user with `--user`.
@@ -35,7 +57,15 @@ just build
 
 This makes one program with everything in it, `target/release/trixtr`.
 
-Then open <http://localhost:3699>, make the admin account and add the folder your comics are in.
+## Updating
+
+Admins see a notice when a new version is out. On Windows and Linux, Trixtr downloads it, checks it and restarts when you choose **Update now**. It can also do that by itself while nobody is reading: see Updates in the settings. Each download is checked against the checksums published with it.
+
+A container can't replace itself, so there the notice shows the commands:
+
+```sh
+docker compose pull && docker compose up -d
+```
 
 ## Setting it up
 

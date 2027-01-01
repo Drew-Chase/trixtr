@@ -40,11 +40,11 @@ Key facts:
 - **Look:** dark only, with faint blue comic halftone dots behind pages. Blue `#1F6BFF` is for actions; yellow `#FFD21F` is only
   for progress, "new" and focus. Background `#07090F`, surface `#10141E`.
 - **Backend modules:** `comics` (archives, names), `library` (scan, catalog, pages, organize),
-  `metadata` (Comic Vine, Metron, Discover), `panels`, `acquire` (follow, search, import), `usenet`, `indexers`.
+  `metadata` (Comic Vine, Metron, Discover), `panels`, `acquire` (follow, search, import), `usenet`, `indexers`,
+  `update` (new versions, replacing itself).
 - **Frontend:** `src/lib/types.ts` mirrors the API by hand; `src/reader` is the reader and panel editor.
 - **Status:** built, and checked with made-up comics and fake services only. The
-  roadmap says what is still unproven. Not decided yet: automated tests in CI,
-  and how releases are published.
+  roadmap says what is still unproven.
 
 ## Writing Code: Only When Explicitly Asked
 
@@ -146,6 +146,23 @@ The roadmap is the GitHub project
   checked, but not in a released version.
 - **Released** is set only when a version ships. Set the item's **Release** field
   to that version, such as `v0.1.0`, so it shows as a chip on the card.
+
+## Releases
+
+`.github/workflows/release.yml` builds, tests and publishes a version when its tag is pushed. Releasing is done only
+when the user asks for it:
+
+1. Set the same version in `Cargo.toml`, `Cargo.lock` and `package.json`, commit, and push `main`.
+2. Push the tag, such as `v0.2.0`. A version with a `-`, such as `v0.2.0-beta.1`, is a preview nobody is updated to.
+3. Wait for the workflow. It publishes the release with an **empty changelog**, after the downloads and the Docker image.
+4. Write the changelog with `gh release edit <tag> --notes-file <file>`. The app shows it, so write for people who read
+   comics: one or two sentences about the version, then `### Added`, `### Changed` and `### Fixed` with short bullets.
+   No tables, pictures or install commands; the app and the README have those.
+5. Move the roadmap's **In Review** items that are in it to **Released**, with the version in their **Release** field.
+
+The names of the downloads are read by `src-actix/update` and `packaging/linux/installer.sh`. The Windows installers
+write `InstallPath` and `InstalledBy` under `HKCU\Software\Trixtr`, which the updater reads. Never change any of these,
+or the `.msi`'s upgrade code: versions already out there depend on them.
 
 ## Commits
 
