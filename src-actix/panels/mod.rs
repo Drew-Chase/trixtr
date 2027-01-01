@@ -44,6 +44,26 @@ pub struct PagePanels {
     pub boxes: Vec<Panel>,
 }
 
+/// What the model found, or what the gutters show when they are clear and the
+/// model isn't sure. That still counts as the model's, as it need not be looked
+/// at again.
+fn choose(
+    model: Option<(Vec<Panel>, bool)>,
+    gutters: impl FnOnce() -> (Vec<Panel>, bool),
+) -> (&'static str, Vec<Panel>, bool) {
+    match model {
+        Some((boxes, true)) => ("model", boxes, true),
+        Some((boxes, false)) => match gutters() {
+            (clear, true) => ("model", clear, true),
+            _ => ("model", boxes, false),
+        },
+        None => {
+            let (boxes, sure) = gutters();
+            ("gutters", boxes, sure)
+        }
+    }
+}
+
 /// How the model's download is going.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Download {
@@ -148,12 +168,7 @@ impl Panels {
                 .installed()
                 .then(|| model.find(&picture))
                 .and_then(|r| r.inspect_err(|e| warn!("{e}")).ok());
-            let source = if by_model.is_some() {
-                "model"
-            } else {
-                "gutters"
-            };
-            let (boxes, confident) = by_model.unwrap_or_else(|| gutters::find(&picture));
+            let (source, boxes, confident) = choose(by_model, || gutters::find(&picture));
             Some(PagePanels {
                 source: source.into(),
                 width: picture.width(),
@@ -558,6 +573,22 @@ mod tests {
     use crate::comics::archive::tests::Temp;
     use crate::library::tests::library;
     use std::io::Write;
+
+    #[test]
+    fn clear_gutters_help_out_when_the_model_is_unsure() {
+        let (a, b) = (vec![[0.0, 0.0, 1.0, 0.5]], vec![[0.0, 0.5, 1.0, 0.5]]);
+        let gutters = |sure| {
+            let b = b.clone();
+            move || (b, sure)
+        };
+        let sure = choose(Some((a.clone(), true)), gutters(true));
+        assert_eq!(sure, ("model", a.clone(), true));
+        let helped = choose(Some((a.clone(), false)), gutters(true));
+        assert_eq!(helped, ("model", b.clone(), true));
+        let neither = choose(Some((a.clone(), false)), gutters(false));
+        assert_eq!(neither, ("model", a, false));
+        assert_eq!(choose(None, gutters(false)), ("gutters", b.clone(), false));
+    }
 
     #[actix_web::test]
     async fn panels_are_found_kept_and_corrected() {

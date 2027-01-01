@@ -3,9 +3,10 @@
 //! and everything then happens on this machine.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use image::DynamicImage;
+use ort::environment::Environment;
 use ort::session::Session;
 use ort::value::Tensor;
 
@@ -26,6 +27,22 @@ const MAYBE: f32 = 0.25;
 pub struct Model {
     path: PathBuf,
     session: Mutex<Option<Session>>,
+}
+
+/// ONNX Runtime allows one environment in a process, so it is kept even when
+/// loading the model fails.
+fn environment() -> Result<&'static Environment, String> {
+    static ONE: OnceLock<Result<Environment, String>> = OnceLock::new();
+    ONE.get_or_init(|| {
+        // Nothing about what is read leaves this machine
+        ort::init()
+            .with_name("trixtr")
+            .with_telemetry(false)
+            .build()
+            .map_err(|e| format!("the panel model can't start: {e}"))
+    })
+    .as_ref()
+    .map_err(Clone::clone)
 }
 
 impl Model {
@@ -65,13 +82,7 @@ impl Model {
         if guard.is_none() {
             let threads =
                 std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 6));
-            // Nothing about what is read leaves this machine
-            let environment = ort::init()
-                .with_name("trixtr")
-                .with_telemetry(false)
-                .build()
-                .map_err(|e| fail(&e))?;
-            let session = Session::builder(&environment)
+            let session = Session::builder(environment()?)
                 .map_err(|e| fail(&e))?
                 .with_intra_threads(threads)
                 .map_err(|e| fail(&e))?
@@ -180,6 +191,8 @@ mod tests {
             [0.05, 0.66, 0.9, 0.3],
         ];
         let page = crate::panels::gutters::tests::draw(1000, 1500, 255, &layout);
+        // A file that won't load doesn't keep the right one from loading later
+        assert!(Model::new("Cargo.toml".into()).find(&page).is_err());
         let (panels, sure) = Model::new(path.into()).find(&page).unwrap();
         assert!(sure && panels.len() == 4, "{panels:?}");
     }
