@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {"name": "design", "runtimeExecutable": "pnpm", "runtimeArgs": ["exec", "vite", "--config", "design/vite.config.ts"], "port": 3710},
+    {"name": "trixtr", "runtimeExecutable": "just", "runtimeArgs": ["dev"], "port": 3699}
+  ]
+}
