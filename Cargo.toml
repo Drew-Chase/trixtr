@@ -54,7 +54,8 @@ rars = "0.13.7"
 hayro = "0.10"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 # Panel detection (ONNX Runtime, linked in). Release candidates may break each other, so it is pinned.
-ort = "=2.0.0-rc.15"
+# Its default "copy-dylibs" leaves a link to a build cache next to the program, which breaks elsewhere.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "tracing", "download-binaries", "tls-native", "api-31"] }
 
 # The Usenet downloader and the indexers, as in Playarr: NNTP over TLS, NZB and Newznab XML, yEnc, par2
 reqwest = { version = "0.12", features = ["json", "multipart", "stream", "rustls-tls", "gzip", "deflate", "brotli"], default-features = false }

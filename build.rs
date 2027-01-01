@@ -14,6 +14,13 @@ fn main() {
     // The built interface is embedded, so a new one needs a new executable
     println!("cargo:rerun-if-changed=target/wwwroot");
     generate_build_number();
+    // The ONNX Runtime asks for DirectML.dll, though panels are found on the
+    // processor. Loaded only on use, Trixtr also starts where it is missing.
+    let target = |k: &str| std::env::var(format!("CARGO_CFG_TARGET_{k}")).unwrap_or_default();
+    if target("OS") == "windows" && target("ENV") == "msvc" {
+        println!("cargo:rustc-link-arg=/DELAYLOAD:DirectML.dll");
+        println!("cargo:rustc-link-arg=delayimp.lib");
+    }
 }
 
 fn generate_build_number() {
