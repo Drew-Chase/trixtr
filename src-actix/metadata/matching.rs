@@ -85,7 +85,7 @@ pub fn pick<'a>(
             .as_deref()
             .is_some_and(|p| MAJOR.iter().any(|m| same_publisher(m, p)))
     };
-    if publisher.is_none() && fits.iter().any(|f| major(f)) {
+    if publisher.is_none() && fits.iter().any(major) {
         fits.retain(major);
     }
     if let Some(year) = run_year {

@@ -44,7 +44,6 @@ fn now() -> i64 {
 pub struct Cached {
     pub release: Release,
     pub indexer_id: String,
-    pub indexer_name: String,
     at: Instant,
 }
 
@@ -463,7 +462,6 @@ impl Indexers {
                 Cached {
                     release: result.release.clone(),
                     indexer_id: result.indexer_id.clone(),
-                    indexer_name: result.indexer.clone(),
                     at: Instant::now(),
                 },
             );
@@ -599,20 +597,8 @@ impl Indexers {
             .ok_or_else(|| Error::NotFound("That result has expired; search again".into()))
     }
 
-    /// Download a result's NZB on the server, counting it against the
-    /// indexer's grab limit.
-    pub async fn fetch_nzb(&self, result_id: &str) -> Result<(Cached, Vec<u8>)> {
-        let cached = self.cached(result_id)?;
-        let data = self
-            .fetch_link(
-                &cached.indexer_id,
-                &cached.release.title,
-                &cached.release.link,
-            )
-            .await?;
-        Ok((cached, data))
-    }
-
+    /// Download an NZB on the server, counting it against the indexer's grab
+    /// limit.
     pub async fn fetch_link(&self, indexer_id: &str, title: &str, link: &str) -> Result<Vec<u8>> {
         let cfg = self.get(indexer_id)?;
         let status = self.status_of(&cfg.id).await;

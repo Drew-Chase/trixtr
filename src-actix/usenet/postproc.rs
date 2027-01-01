@@ -756,7 +756,7 @@ impl Usenet {
             warn!("Failed \"{name}\": {}", reason.unwrap_or_default());
         }
         // Nobody listening is fine: the importer also looks through the history.
-        let _ = self.ended.send(super::Ended { id: id.to_string() });
+        let _ = self.ended.send(());
         self.wake();
     }
 }

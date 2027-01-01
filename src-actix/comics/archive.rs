@@ -408,7 +408,9 @@ fn draw_pdf(path: &Path, index: usize) -> Result<Vec<u8>> {
     // Drawn on white, so the alpha channel has nothing left to say.
     let rgb: Vec<u8> = pixmap
         .data_as_u8_slice()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|p| [p[0], p[1], p[2]])
         .collect();
     let image = image::RgbImage::from_raw(w, h, rgb)

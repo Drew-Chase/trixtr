@@ -95,9 +95,11 @@ impl Model {
         let (shape, scores) = scores.try_extract_tensor::<f32>().map_err(|e| fail(&e))?;
         let classes = shape.last().copied().unwrap_or(1).max(1) as usize;
         let found = boxes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .zip(scores.chunks_exact(classes))
-            .map(|(b, s)| ([b[0], b[1], b[2], b[3]], 1.0 / (1.0 + (-s[0]).exp())))
+            .map(|(b, s)| (*b, 1.0 / (1.0 + (-s[0]).exp())))
             .collect();
         Ok(choose(found))
     }

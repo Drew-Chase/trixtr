@@ -225,7 +225,7 @@ mod tests {
             .read(|c| c.query_row("PRAGMA user_version", [], |r| r.get(0)))
             .await
             .unwrap();
-        assert_eq!(version as usize, migrations::count());
+        assert_eq!(version as usize, migrations::MIGRATIONS.len());
         let mode: String = db
             .read(|c| c.query_row("PRAGMA journal_mode", [], |r| r.get(0)))
             .await

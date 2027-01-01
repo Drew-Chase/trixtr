@@ -385,37 +385,6 @@ pub enum UsenetPriority {
     Force,
 }
 
-impl UsenetPriority {
-    /// SABnzbd's numbers: -1 low, 0 normal, 1 high, 2 force.
-    pub fn sab_value(self) -> i64 {
-        match self {
-            Self::Low => -1,
-            Self::Normal => 0,
-            Self::High => 1,
-            Self::Force => 2,
-        }
-    }
-
-    pub fn from_sab(value: i64) -> Option<Self> {
-        match value {
-            -1 => Some(Self::Low),
-            0 => Some(Self::Normal),
-            1 => Some(Self::High),
-            2 => Some(Self::Force),
-            _ => None,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Low => "Low",
-            Self::Normal => "Normal",
-            Self::High => "High",
-            Self::Force => "Force",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UsenetCategory {
     pub name: String,

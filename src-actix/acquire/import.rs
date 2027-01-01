@@ -322,7 +322,7 @@ impl Acquire {
             self.file(comic, what, one).await?;
             n += 1;
         }
-        self.finish(a, one).await?;
+        self.finish(a).await?;
         Ok(n)
     }
 
@@ -402,7 +402,7 @@ impl Acquire {
 
     /// Clear away what is left of a filed download: notes, previews. A comic
     /// that is still there keeps the folder.
-    async fn finish(&self, a: &Arrival, issue: Option<i64>) -> Result<()> {
+    async fn finish(&self, a: &Arrival) -> Result<()> {
         self.library.scanned.send_modify(|n| *n += 1);
         let complete = PathBuf::from(self.usenet.usenet_config().complete_dir);
         let dir = a.storage.clone();
@@ -410,14 +410,15 @@ impl Acquire {
             let inside =
                 dir.starts_with(&complete) && dir != complete && !complete.as_os_str().is_empty();
             let (left, bad) = comics_in(&dir);
-            if inside && left.is_empty() && bad == 0 {
-                if let Err(e) = std::fs::remove_dir_all(&dir) {
-                    warn!("{} could not be cleared: {e}", dir.display());
-                }
+            if inside
+                && left.is_empty()
+                && bad == 0
+                && let Err(e) = std::fs::remove_dir_all(&dir)
+            {
+                warn!("{} could not be cleared: {e}", dir.display());
             }
         })
         .await;
-        let _ = issue;
         Ok(())
     }
 
@@ -437,8 +438,8 @@ impl Acquire {
                 ),
             }));
         }
-        let issue = self.file(comics.remove(0), what, None).await?;
-        self.finish(&arrival, Some(issue)).await?;
+        self.file(comics.remove(0), what, None).await?;
+        self.finish(&arrival).await?;
         self.note(&arrival, "done", Some("filed by hand".into()))
             .await
     }

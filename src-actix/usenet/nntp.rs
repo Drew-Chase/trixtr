@@ -236,42 +236,6 @@ impl NntpConnection {
         Ok(out)
     }
 
-    /// Select a newsgroup: its estimated article count and the lowest and
-    /// highest article numbers.
-    pub async fn group(&mut self, name: &str) -> Result<(u64, u64, u64)> {
-        let reply = self.command(&format!("GROUP {name}")).await?;
-        if reply.code != 211 {
-            return Err(NntpError::Protocol(format!(
-                "{} {}",
-                reply.code, reply.text
-            )));
-        }
-        let mut n = reply
-            .text
-            .split_whitespace()
-            .map(|v| v.parse::<u64>().unwrap_or(0));
-        Ok((
-            n.next().unwrap_or(0),
-            n.next().unwrap_or(0),
-            n.next().unwrap_or(0),
-        ))
-    }
-
-    /// The overview lines (number, subject, from, date, message id,
-    /// references, bytes, lines; tab separated) of articles `low..=high` of
-    /// the selected group. Empty when it has none in that range.
-    pub async fn xover(&mut self, low: u64, high: u64) -> Result<Vec<u8>> {
-        let reply = self.command(&format!("XOVER {low}-{high}")).await?;
-        match reply.code {
-            224 => self.read_block().await,
-            420 | 423 => Ok(Vec::new()),
-            _ => Err(NntpError::Protocol(format!(
-                "{} {}",
-                reply.code, reply.text
-            ))),
-        }
-    }
-
     /// Whether the server has an article, without downloading it.
     pub async fn stat(&mut self, id: &str) -> Result<bool> {
         let reply = self.command(&format!("STAT {}", bracket(id))).await?;

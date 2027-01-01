@@ -109,12 +109,6 @@ impl SpeedMeter {
     }
 }
 
-/// A job that finished, well or not.
-#[derive(Debug, Clone)]
-pub struct Ended {
-    pub id: String,
-}
-
 /// The downloader, shared as `web::Data<Usenet>`.
 #[derive(Clone)]
 pub struct Usenet {
@@ -136,7 +130,7 @@ pub struct Usenet {
     /// One save of the server statistics at a time.
     pub(crate) stats_lock: Arc<tokio::sync::Mutex<()>>,
     /// Tells the importer about every job that ends.
-    pub(crate) ended: tokio::sync::broadcast::Sender<Ended>,
+    pub(crate) ended: tokio::sync::broadcast::Sender<()>,
 }
 
 impl Usenet {

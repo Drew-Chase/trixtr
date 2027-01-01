@@ -295,6 +295,7 @@ impl Metadata {
     }
 
     /// Every page of a list, up to `most` of them.
+    #[allow(clippy::too_many_arguments)]
     async fn list(
         &self,
         source: Source,

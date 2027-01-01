@@ -3,7 +3,7 @@
 
 use rusqlite::Connection;
 
-const MIGRATIONS: &[&str] = &[
+pub const MIGRATIONS: &[&str] = &[
     // 1: people, the library and what was read
     r#"
     CREATE TABLE settings (
@@ -354,11 +354,6 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX indexer_searches_at ON indexer_searches (at);
     "#,
 ];
-
-/// How many migrations this build knows: the newest `user_version` it can open.
-pub fn count() -> usize {
-    MIGRATIONS.len()
-}
 
 /// Apply every migration newer than the database's `user_version`, each in its
 /// own transaction. Returns how many were applied.
