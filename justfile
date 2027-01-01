@@ -1,7 +1,7 @@
 set windows-shell := ["powershell.exe", "-NoProfile", "-NoLogo", "-Command"]
 set shell := ["bash", "-c"]
 
-# Debug builds start Vite themselves and look it up on PATH.
+# Debug builds start the Vite in node_modules themselves
 export PATH := justfile_directory() / "node_modules" / ".bin" + (if os_family() == "windows" { ";" } else { ":" }) + env("PATH")
 
 @default:

@@ -18,7 +18,9 @@ path = "src-actix/lib.rs"
 crate-type = ["lib"]
 
 [dependencies]
-actix-web = { version = ">=4.9.0", features = ["secure-cookies"] }
+# Without its "cookies" feature, which brings an old cookie library with a known flaw (GHSA-8wcq-xq25-7fhm)
+actix-web = { version = "4.25", default-features = false, features = ["macros", "compress-brotli", "compress-gzip", "compress-zstd", "cookies-0_18", "http2", "unicode", "compat", "ws"] }
+cookie = { version = "0.18.4", features = ["percent-encode", "signed"] }
 actix-files = { version = ">=0.6.6" }
 actix-multipart = { version = "0.7", default-features = false }
 futures-util = ">=0.3.30"
@@ -28,7 +30,6 @@ serde_json = { version = ">=1.0.125" }
 toml = "0.8"
 include_dir = ">=0.7.4"
 thiserror = ">=2.0.11"
-vite-actix = ">=0.2.5"
 
 tracing = { version = "0.1.44", features = ["max_level_trace"] }
 tracing-subscriber = { version = "0.3.19", features = ["json", "env-filter"] }

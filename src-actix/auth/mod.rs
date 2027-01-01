@@ -125,7 +125,7 @@ async fn setup(
     let user = users.create_first(name, hash).await?;
     info!("Created the first account, {}", user.name);
     Ok(HttpResponse::Ok()
-        .cookie(session::session_cookie(&key, user.id, 0))
+        .cookie_0_18(session::session_cookie(&key, user.id, 0))
         .json(user))
 }
 
@@ -155,14 +155,14 @@ async fn login(
     };
     attempts.0.remove(&ip);
     Ok(HttpResponse::Ok()
-        .cookie(session::session_cookie(&key, found.user.id, found.epoch))
+        .cookie_0_18(session::session_cookie(&key, found.user.id, found.epoch))
         .json(found.user))
 }
 
 #[post("/auth/logout")]
 async fn logout() -> HttpResponse {
     HttpResponse::Ok()
-        .cookie(session::removal_cookie())
+        .cookie_0_18(session::removal_cookie())
         .json(json!({ "success": true }))
 }
 
@@ -195,7 +195,7 @@ async fn change_password(
         .set_password(user.id, hash_password(new).await?)
         .await?;
     Ok(HttpResponse::Ok()
-        .cookie(session::session_cookie(&key, user.id, epoch))
+        .cookie_0_18(session::session_cookie(&key, user.id, epoch))
         .json(json!({ "success": true })))
 }
 

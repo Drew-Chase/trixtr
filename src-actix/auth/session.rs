@@ -6,11 +6,11 @@
 //! every session made before.
 
 use actix_web::body::{EitherBody, MessageBody};
-use actix_web::cookie::time::Duration;
-use actix_web::cookie::{Cookie, CookieJar, Key, SameSite};
 use actix_web::dev::{ServiceRequest, ServiceResponse};
 use actix_web::middleware::Next;
 use actix_web::{HttpMessage, HttpRequest, HttpResponse, web};
+use cookie::time::Duration;
+use cookie::{Cookie, CookieJar, Key, SameSite};
 
 use crate::users::Users;
 
@@ -52,12 +52,12 @@ fn decode_hex(s: &str) -> Option<Vec<u8>> {
 }
 
 fn cookie(value: String, age: Duration) -> Cookie<'static> {
-    Cookie::build(COOKIE_NAME, value)
+    Cookie::build((COOKIE_NAME, value))
         .path("/")
         .http_only(true)
         .same_site(SameSite::Lax)
         .max_age(age)
-        .finish()
+        .build()
 }
 
 pub fn session_cookie(key: &SessionKey, user_id: i64, epoch: i64) -> Cookie<'static> {
@@ -85,7 +85,7 @@ fn verify(key: &SessionKey, cookie: Cookie<'static>) -> Option<(i64, i64)> {
 /// The user id and epoch of a request's cookie, when its signature holds.
 fn claimed(req: &HttpRequest) -> Option<(i64, i64)> {
     let key = req.app_data::<web::Data<SessionKey>>()?;
-    verify(key, req.cookie(COOKIE_NAME)?)
+    verify(key, req.cookie_0_18(COOKIE_NAME)?.into_owned())
 }
 
 /// Routes under `/api` that work without a session.
@@ -115,8 +115,8 @@ pub async fn require_session(
             "error": "unauthorized: Not signed in",
             "status": 401
         }));
-        if req.cookie(COOKIE_NAME).is_some() {
-            let _ = resp.add_cookie(&removal_cookie());
+        if req.request().cookie_0_18(COOKIE_NAME).is_some() {
+            let _ = resp.add_cookie_0_18(&removal_cookie());
         }
         return Ok(req.into_response(resp).map_into_right_body());
     }
@@ -144,6 +144,15 @@ mod tests {
             "too short"
         );
         assert!(SessionKey::from_hex(&"zz".repeat(64)).is_none(), "not hex");
+    }
+
+    /// A change here would sign everyone out.
+    #[test]
+    fn cookies_of_earlier_versions_still_count() {
+        let old = "Vb4QyrF2nBdZNEwsqGvpS1vvEoSi5NS/A++Tr/kCxfA=42:3";
+        let cookie = Cookie::new(COOKIE_NAME, old);
+        assert_eq!(verify(&key(), cookie), Some((42, 3)));
+        assert_eq!(session_cookie(&key(), 42, 3).value(), old);
     }
 
     #[test]

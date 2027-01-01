@@ -5,7 +5,6 @@ use actix_web::{App, HttpResponse, HttpServer, middleware, web};
 use color_eyre::Result;
 use serde_json::json;
 use tracing::*;
-use vite_actix::start_vite_server;
 
 mod acquire;
 mod auth;
@@ -222,7 +221,7 @@ pub async fn run() -> Result<()> {
         if DEBUG { "development" } else { "production" },
         port
     );
-    let vite = DEBUG.then(|| start_vite_server().expect("Failed to start vite server"));
+    let vite = DEBUG.then(|| util::vite::start().expect("Vite needs Node.js, and `pnpm install`"));
 
     if open {
         open_browser(port);

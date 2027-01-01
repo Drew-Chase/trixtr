@@ -26,7 +26,7 @@ is in `src-actix`, not `src`.
 Key facts:
 
 - **Language:** Rust edition 2024 (1.92 or newer); TypeScript 6, React 19.
-- **Key dependencies:** actix-web, tokio, tracing, color-eyre, vite-actix;
+- **Key dependencies:** actix-web, tokio, tracing, color-eyre;
   frontend `@heroui/react` v3, Tailwind CSS 4, react-router-dom.
 - **Origin:** based on the actix variant of `tavern-cargo-template`. The Usenet
   downloader and indexers are to be copied from Playarr; a fix in one project

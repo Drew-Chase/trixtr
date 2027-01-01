@@ -6,7 +6,6 @@ use actix_files::file_extension_to_mime;
 use actix_web::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use actix_web::{App, Error, HttpRequest, HttpResponse, web};
 use include_dir::{Dir, include_dir};
-use vite_actix::vite_app_factory::ViteAppFactory;
 
 static WWWROOT: Dir = include_dir!("target/wwwroot");
 
@@ -59,7 +58,7 @@ where
 {
     fn configure_frontend_routes(self) -> Self {
         if DEBUG {
-            self.configure_vite()
+            self.default_service(web::route().to(super::vite::pass_on))
         } else {
             self.default_service(web::route().to(frontend))
         }
