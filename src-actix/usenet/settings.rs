@@ -290,6 +290,17 @@ async fn test_server(
     )
 }
 
+/// Where the programs are that repair downloads and open unusual archives.
+#[get("/tools")]
+async fn get_tools(req: HttpRequest, usenet: web::Data<Usenet>) -> Result<impl Responder> {
+    users::require(&req, Permission::SettingsManage).await?;
+    let post = usenet.usenet_config().post;
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "par2": super::par2::par2_program(&post.par2_path),
+        "sevenzip": super::unpack::Tools::find(&post.sevenzip_path, &post.unrar_path).sevenzip,
+    })))
+}
+
 /// Connections, counters and back-off state of each enabled server.
 #[get("/servers/status")]
 async fn server_status(req: HttpRequest, usenet: web::Data<Usenet>) -> Result<impl Responder> {
@@ -302,6 +313,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
     cfg.service(get_settings)
         .service(update_settings)
         .service(test_server)
+        .service(get_tools)
         .service(server_status);
 }
 

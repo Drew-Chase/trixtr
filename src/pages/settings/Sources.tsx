@@ -53,7 +53,7 @@ const SERVER: NewsServer = {name: "", host: "", port: 563, tls: true, username: 
 
 export function DownloadSettings()
 {
-    const query = useApi<UsenetSettings>("/usenet/settings");
+    const query = useApi<UsenetSettings>("/usenet/settings"), tools = useApi<{ par2: string | null; sevenzip: string | null }>("/usenet/tools").data;
     const [draft, setDraft] = useState<UsenetSettings | null>(null), [form, setForm] = useState<{ at: number; value: NewsServer } | null>(null), [picking, setPicking] = useState<"incomplete_dir" | "complete_dir" | "watch_dir" | null>(null);
     useEffect(() => { if (query.data) setDraft(query.data); }, [query.data]);
     const save = useAction((all: UsenetSettings) => api("/usenet/settings", {method: "PUT", body: all}), {refresh: ["usenet"], done: () => { setForm(null); toast.success("Saved"); }});
@@ -86,6 +86,11 @@ export function DownloadSettings()
                         <Field label="Keep free on the disk" type="number" min={0} hint="GB" value={draft.min_free_gb} onChange={e => put({min_free_gb: Number(e.target.value)})}/>
                     </div>
                 </div>
+                {tools && <div className="grid max-w-xl gap-5">
+                    <Field label="par2" value={draft.post.par2_path} placeholder={tools.par2 ?? "Not found"} onChange={e => put({post: {...draft.post, par2_path: e.target.value}})}
+                           hint={tools.par2 ? "Repairs damaged downloads" : "Repairs damaged downloads. Without it, a download with missing parts fails. Install par2cmdline, or enter where par2 is."}/>
+                    <Field label="7-Zip" value={draft.post.sevenzip_path} placeholder={tools.sevenzip ?? "Not found"} onChange={e => put({post: {...draft.post, sevenzip_path: e.target.value}})} hint="Opens the few archives Trixtr can't open itself"/>
+                </div>}
                 <div><Button type="submit" look="primary" busy={save.isPending}>Save</Button></div>
             </Part></form>
             <FolderPicker open={!!picking} close={() => setPicking(null)} pick={path => { put({[picking!]: path}); setPicking(null); }}/>
