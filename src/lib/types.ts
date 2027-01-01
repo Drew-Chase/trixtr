@@ -78,7 +78,12 @@ export interface GeneralSettings {
     metadata: { has_comicvine_key: boolean; metron_username: string; has_metron_password: boolean };
     reader: { prepare: boolean };
     follow: { feed_minutes: number; daily_searches: number; auto_score: number };
+    updates: { check: boolean; install: boolean };
 }
+export type UpdateProgress = { step: "idle" | "installing" | "waiting" | "restarting" } | { step: "downloading"; received: number; total: number } | { step: "failed"; error: string };
+export interface UpdateState { current: string; update: string | null; checked_at: number | null; error: string | null; progress: UpdateProgress; kind: "portable" | "setup" | "msi" | "container" | "source" | "platform" | "permission"; can_install: boolean; windows: boolean; settings: GeneralSettings["updates"]; }
+export interface Release { version: string; notes: string; url: string; published_at: string | null; preview: boolean; }
+export interface Changelog { current: string; releases: Release[]; }
 export interface PanelStatus { installed: boolean; size: number; url: string; download: { running: boolean; done: number; error: string | null }; pages: number; found: number; confident: number; }
 export interface NewsServer { id?: string; name: string; host: string; port: number; tls: boolean; username: string; password?: string; has_password?: boolean; connections: number; priority: number; enabled: boolean; [more: string]: unknown; }
 export interface UsenetSettings { enabled: boolean; servers: NewsServer[]; incomplete_dir: string; complete_dir: string; watch_dir: string; min_free_gb: number; speed_limit: { value: number; unit: "mbs" | "percent" }; post: { par2_path: string; sevenzip_path: string; [more: string]: unknown }; [more: string]: unknown; }

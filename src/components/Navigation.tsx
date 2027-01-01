@@ -4,13 +4,14 @@ import {Link, NavLink, useLocation, useNavigate} from "react-router-dom";
 import {api, queryClient, useApi, useUser} from "../lib/api";
 import type {Review} from "../lib/types";
 import Icon, {type IconName} from "./Icon";
+import {ShowChangelog} from "./Updates";
 
 interface Place { to: string; name: string; icon: IconName; }
 
 export default function Navigation()
 {
     const user = useUser(), navigate = useNavigate(), {pathname} = useLocation();
-    const [solid, setSolid] = useState(false);
+    const [solid, setSolid] = useState(false), [changelog, setChangelog] = useState(false);
     const review = useApi<Review>(user.downloads ? "/review" : null, {every: 60_000});
     const waiting = (review.data?.candidates.length ?? 0) + (review.data?.imports.length ?? 0);
     useEffect(() =>
@@ -45,8 +46,9 @@ export default function Navigation()
                     <Dropdown>
                         <Dropdown.Trigger aria-label={`${user.name}: account and settings`} className="grid size-9 cursor-pointer place-items-center rounded-full bg-raised text-sm font-semibold uppercase">{user.name.slice(0, 2)}</Dropdown.Trigger>
                         <Dropdown.Popover placement="bottom end">
-                            <Dropdown.Menu aria-label="Account" onAction={key => key === "out" ? void signOut() : navigate("/settings")}>
+                            <Dropdown.Menu aria-label="Account" onAction={key => key === "out" ? void signOut() : key === "new" ? setChangelog(true) : navigate("/settings")}>
                                 <Dropdown.Item id="settings">{user.admin ? "Settings" : "Your account"}</Dropdown.Item>
+                                <Dropdown.Item id="new">What's new</Dropdown.Item>
                                 <Dropdown.Item id="out">Sign out</Dropdown.Item>
                             </Dropdown.Menu>
                         </Dropdown.Popover>
@@ -60,6 +62,7 @@ export default function Navigation()
                     return <Link key={p.to} to={p.to} aria-current={here ? "page" : undefined} className={`relative grid flex-1 justify-items-center gap-0.5 rounded-2xl py-1.5 text-xs font-semibold ${here ? "text-foreground [&_svg]:text-accent-high" : "text-mute"}`}><Icon name={p.icon}/>{p.name}<span className="absolute top-1 right-[calc(50%-18px)]">{dot(p)}</span></Link>;
                 })}
             </nav>
+            {changelog && <ShowChangelog close={() => setChangelog(false)}/>}
         </>
     );
 }

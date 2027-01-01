@@ -6,6 +6,7 @@ import {BrowserRouter, Navigate, Outlet, Route, Routes, useLocation} from "react
 
 import "./css/index.css";
 import Navigation from "./components/Navigation";
+import {UpdateNotice} from "./components/Updates";
 import {Failed, Loading} from "./components/ui";
 import {queryClient, useAuth} from "./lib/api";
 import Home from "./pages/Home";
@@ -39,7 +40,7 @@ class Guard extends Component<{ children: ReactNode }, { error: Error | null }>
 function Frame()
 {
     const {pathname} = useLocation();
-    return <><Navigation/><Guard key={pathname.split("/").slice(0, 3).join("/")}><Suspense fallback={<Loading/>}><Outlet/></Suspense></Guard></>;
+    return <><Navigation/><Guard key={pathname.split("/").slice(0, 3).join("/")}><Suspense fallback={<Loading/>}><Outlet/></Suspense></Guard><UpdateNotice/></>;
 }
 
 function App()

@@ -52,7 +52,7 @@ export function Modal({open, close, title, children, footer, size = "md"}: { ope
                 <HeroModal.Dialog className="border border-line bg-surface">
                     <HeroModal.CloseTrigger aria-label="Close"/>
                     <HeroModal.Header><HeroModal.Heading className="font-display text-2xl">{title}</HeroModal.Heading></HeroModal.Header>
-                    <HeroModal.Body className="grid gap-5 p-1 pt-4">{children}</HeroModal.Body>
+                    <HeroModal.Body className="grid grid-cols-[minmax(0,1fr)] gap-5 p-1 pt-4 text-foreground">{children}</HeroModal.Body>
                     {footer && <HeroModal.Footer className="flex flex-wrap justify-end gap-3">{footer}</HeroModal.Footer>}
                 </HeroModal.Dialog>
             </HeroModal.Container>

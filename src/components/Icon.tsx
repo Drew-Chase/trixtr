@@ -23,6 +23,7 @@ const PATHS = {
     expand: "M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z",
     grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     warn: "M12 3 1.500 21h21zM11 10h2v5h-2zM11 17h2v2h-2z",
+    copy: "M8 3h12v13h-3v-2h1V5h-8v1H8zM4 8h12v13H4zM6 10v9h8v-9z",
     undo: "M8 4v4h6a6 6 0 0 1 0 12H7v-2h7a4 4 0 0 0 0-8H8v4L2 9z"
 };
 export type IconName = keyof typeof PATHS;

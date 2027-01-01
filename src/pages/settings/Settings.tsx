@@ -3,6 +3,7 @@ import {Head} from "../../components/ui";
 import {useUser} from "../../lib/api";
 import {Account, People} from "./People";
 import {DownloadSettings, IndexerSettings} from "./Sources";
+import Updates from "./Updates";
 import {Databases, Following, LibrarySettings, Panels, Tasks} from "./General";
 
 const SECTIONS = [
@@ -13,6 +14,7 @@ const SECTIONS = [
     {key: "indexers", name: "Indexers", page: IndexerSettings},
     {key: "downloads", name: "Downloader", page: DownloadSettings},
     {key: "people", name: "People", page: People},
+    {key: "updates", name: "Updates", page: Updates},
     {key: "tasks", name: "Background tasks", page: Tasks}
 ];
 
