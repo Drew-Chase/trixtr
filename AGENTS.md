@@ -39,8 +39,12 @@ Key facts:
   `TRIXTR_CONFIG_DIR` overrides it. `TRIXTR_PORT` overrides port 3699.
 - **Look:** dark only, with faint blue comic halftone dots behind pages. Blue `#1F6BFF` is for actions; yellow `#FFD21F` is only
   for progress, "new" and focus. Background `#07090F`, surface `#10141E`.
-- **Status:** early scaffolding. The roadmap says what exists. Not decided yet:
-  automated tests in CI, and how releases are published.
+- **Backend modules:** `comics` (archives, names), `library` (scan, catalog, pages, organize),
+  `metadata` (Comic Vine, Metron), `panels`, `acquire` (follow, search, import), `usenet`, `indexers`.
+- **Frontend:** `src/lib/types.ts` mirrors the API by hand; `src/reader` is the reader and panel editor.
+- **Status:** built, and checked with made-up comics and fake services only. The
+  roadmap says what is still unproven. Not decided yet: automated tests in CI,
+  and how releases are published.
 
 ## Writing Code: Only When Explicitly Asked
 

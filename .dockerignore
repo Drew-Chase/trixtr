@@ -1,0 +1,15 @@
+# Only what the image is built from goes in
+*
+!Cargo.toml
+!Cargo.lock
+!build.rs
+!src-actix
+!src
+!public
+!index.html
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!vite.config.ts
+!tsconfig.json
+!tsconfig.node.json
