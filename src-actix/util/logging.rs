@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{Local, Timelike};
 use tar::Builder;
-use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::{Layer, fmt, prelude::*};
 use xz2::stream::{Check, Stream};
@@ -121,7 +121,7 @@ impl<'a> MakeWriter<'a> for LogWriter {
 /// Initialise tracing with rolling, multi-level file logs plus console output.
 ///
 /// Writes a `logs/` directory in the config directory containing:
-/// - `debug.log`  — every level (TRACE..=ERROR), human readable
+/// - `debug.log`  — every level of Trixtr's own, INFO and above of its libraries
 /// - `latest.log` — INFO and above
 /// - `error.log`  — ERROR only
 /// - `logs.ndjson` — same content as `debug.log`, structured as newline-delimited JSON
@@ -144,7 +144,7 @@ pub fn setup_logging() -> color_eyre::Result<()> {
         .with_ansi(false)
         .with_thread_names(true)
         .with_writer(LogWriter::new(&logs, target::DEBUG))
-        .with_filter(LevelFilter::TRACE);
+        .with_filter(detailed());
 
     let latest_layer = fmt::layer()
         .with_ansi(false)
@@ -162,12 +162,12 @@ pub fn setup_logging() -> color_eyre::Result<()> {
         .json()
         .with_thread_names(true)
         .with_writer(LogWriter::new(&logs, target::JSON))
-        .with_filter(LevelFilter::TRACE);
+        .with_filter(detailed());
 
     let console_filter = if crate::DEBUG {
-        LevelFilter::TRACE
+        detailed()
     } else {
-        LevelFilter::INFO
+        Targets::new().with_default(LevelFilter::INFO)
     };
     let console_layer = fmt::layer()
         .with_thread_names(true)
@@ -183,6 +183,14 @@ pub fn setup_logging() -> color_eyre::Result<()> {
         .init();
 
     Ok(())
+}
+
+/// Everything from Trixtr, and only what matters from its libraries: actix
+/// alone writes a dozen lines for every request.
+fn detailed() -> Targets {
+    Targets::new()
+        .with_default(LevelFilter::INFO)
+        .with_target("trixtr", LevelFilter::TRACE)
 }
 
 /// `logs/` in the config directory, created if missing.
