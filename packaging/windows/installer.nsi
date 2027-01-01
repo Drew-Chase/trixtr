@@ -70,7 +70,8 @@ FunctionEnd
 !macro StopApp UN
 Function ${UN}StopApp
   System::Call 'kernel32::SetEnvironmentVariable(t "TRIXTR_INSTALLED", t "$INSTDIR\${APP_EXE}")'
-  nsExec::Exec `powershell.exe -NoProfile -NonInteractive -Command "Get-Process trixtr -ErrorAction SilentlyContinue | Where-Object Path -eq $$env:TRIXTR_INSTALLED | Stop-Process -Force -PassThru | Wait-Process -Timeout 15"`
+  ; The 64-bit PowerShell, as the other one does not see where 64-bit programs are
+  nsExec::Exec `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-Process trixtr -ErrorAction SilentlyContinue | Where-Object Path -eq $$env:TRIXTR_INSTALLED | Stop-Process -Force -PassThru | Wait-Process -Timeout 15"`
   Pop $0
 FunctionEnd
 !macroend

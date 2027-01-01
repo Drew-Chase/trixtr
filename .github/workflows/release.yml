@@ -123,6 +123,9 @@ jobs:
           Run (Get-Item dist\*-setup.exe).FullName "/S"
           if ((& $program --version) -ne $version) { throw "setup.exe didn't install $version" }
           if ((Get-ItemProperty HKCU:\Software\Trixtr).InstalledBy -ne "setup") { throw "setup.exe didn't say so" }
+          # It has to end a running copy first
+          Start-Process $program
+          Start-Sleep 5
           Run "$env:LOCALAPPDATA\Programs\Trixtr\uninstall.exe" "/S"
           for ($i = 0; (Test-Path $program) -and $i -lt 30; $i++) { Start-Sleep 1 }
           if (Test-Path $program) { throw "setup.exe's uninstaller left the program" }
