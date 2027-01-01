@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Trixtr">
+  <rect width="128" height="128" rx="30" fill="#10141E"/>
+  <g fill="#1F6BFF">
+    <path d="M14 20Q51.1 83.6 114 122Q76.9 58.4 14 20Z"/>
+    <path d="M114 20Q51.1 58.4 14 122Q76.9 83.6 114 20Z"/>
+  </g>
+  <g transform="translate(64 35) scale(0.78125)">
+    <circle r="32" fill="#FFD21F"/>
+    <path fill="#07090F" d="M-19-15-4-6-16-3ZM19-15 4-6 16-3ZM-28-1Q0 18 28-1 25 28 0 28-25 28-28-1Z"/>
+    <path fill="#FFD21F" d="M-24 4-17 14-11 8-5 17 0 10 5 17 11 8 17 14 24 4 20 13 12 20 6 16 0 23-6 16-12 20-20 13Z"/>
+  </g>
+</svg>

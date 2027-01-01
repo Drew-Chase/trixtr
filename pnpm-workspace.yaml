@@ -1,0 +1,3 @@
+# Nothing here needs install scripts: @parcel/watcher is an optional extra of sass.
+allowBuilds:
+  "@parcel/watcher": false

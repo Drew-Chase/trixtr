@@ -1,0 +1,37 @@
+{
+  "name": "trixtr",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A self-hosted comic book library, downloader and guided reader.",
+  "author": "Drew Chase",
+  "license": "GPL-3.0-or-later",
+  "repository": "https://github.com/Drew-Chase/trixtr",
+  "type": "module",
+  "scripts": {
+    "build:api": "cargo build --release",
+    "dev": "cargo run --bin trixtr --profile dev",
+    "build:frontend": "tsc && vite build",
+    "build": "pnpm run build:frontend && pnpm run build:api"
+  },
+  "dependencies": {
+    "@heroui/react": "^3.2.1",
+    "@heroui/styles": "^3.2.1",
+    "@iconify-icon/react": "^3.0.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "react-router-dom": "7.1.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.1",
+    "@types/react": "19.2.0",
+    "@types/react-dom": "19.2.0",
+    "@typescript-eslint/eslint-plugin": "8.21.0",
+    "@typescript-eslint/parser": "8.21.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "eslint-plugin-react-hooks": "5.1.0",
+    "eslint-plugin-react-refresh": "0.4.18",
+    "tailwindcss": "4.3.1",
+    "typescript": "6.0.3",
+    "vite": "^8.0.16"
+  }
+}

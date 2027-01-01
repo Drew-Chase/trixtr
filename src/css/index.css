@@ -1,0 +1,25 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+/* Trixtr is dark only. Blue is for actions; yellow is only for progress, "new" and focus. */
+:root,
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --accent: #1f6bff;
+  --accent-foreground: #ffffff;
+  --background: #07090f;
+  --surface: #10141e;
+  --focus: #ffd21f;
+  --signal: #ffd21f;
+}
+
+:root {
+  scrollbar-color: #2a3350 transparent;
+  scrollbar-width: thin;
+}
+
+::selection {
+  background-color: var(--signal);
+  color: var(--background);
+}
