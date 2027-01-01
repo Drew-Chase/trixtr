@@ -12,14 +12,14 @@ import PanelEditor from "./PanelEditor";
 const WHOLE = -1;
 /** Where on a page: a panel, the whole page, or whichever comes first or last there. */
 type Spot = number | "first" | "last";
-const DEFAULTS: ReaderPrefs = {guided: true, whole_first: true, whole_last: false, fit: "page"};
+const DEFAULTS: ReaderPrefs = {guided: true, whole_before: false, whole_last: false, fit: "page"};
 
 /** What guided view shows of a page, in order. The panel after the last is the whole page again. */
-export function viewsOf(panels: PagePanels | undefined, prefs: Pick<ReaderPrefs, "whole_first" | "whole_last">, trust = false): number[]
+export function viewsOf(panels: PagePanels | undefined, prefs: Pick<ReaderPrefs, "whole_before" | "whole_last">, trust = false): number[]
 {
     if (!panels || !(panels.confident || trust) || !panels.boxes.length) return [WHOLE];
     const views = panels.boxes.map((_, i) => i);
-    if (prefs.whole_first) views.unshift(WHOLE);
+    if (prefs.whole_before) views.unshift(WHOLE);
     if (prefs.whole_last) views.push(panels.boxes.length);
     return views;
 }
@@ -297,7 +297,7 @@ function Pages({detail, file}: { detail: IssueDetail; file: ComicFile })
             </Modal>
             <Modal open={dialog === "options"} close={() => setDialog(null)} title="Reading options">
                 <h3 className="text-xl">Guided view</h3>
-                <Toggle label="Show the whole page first" on={prefs.whole_first} change={on => prefer({whole_first: on})}/>
+                <Toggle label="Show the whole page before its panels" on={prefs.whole_before} change={on => prefer({whole_before: on})}/>
                 <Toggle label="Show the whole page again after its panels" on={prefs.whole_last} change={on => prefer({whole_last: on})}/>
                 {prefs.guided && panels.data && !panels.data.confident && trusted !== page && <div className="grid justify-items-start gap-3 rounded-2xl bg-raised p-4">
                     <p>Trixtr isn't sure it found every panel on this page, so it shows the page whole.</p>

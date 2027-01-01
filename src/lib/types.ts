@@ -4,7 +4,7 @@ export interface User { id: number; name: string; admin: boolean; library: boole
 export interface AuthState { needs_setup: boolean; user: User | null; version: string; }
 
 export type Fit = "page" | "width" | "spread";
-export interface ReaderPrefs { guided: boolean; whole_first: boolean; whole_last: boolean; fit: Fit; }
+export interface ReaderPrefs { guided: boolean; whole_before: boolean; whole_last: boolean; fit: Fit; }
 
 export type Kind = "issue" | "annual" | "special" | "collected";
 
@@ -57,6 +57,8 @@ export interface QueueJob {
     id: string; name: string; status: string; size: number; downloaded: number; progress: number; eta: number | null;
     speed: number; missing_articles: number; waiting: string | null;
 }
+/** acquire/mod.rs: how far a comic on its way is */
+export interface Download { job: string; issue: number | null; status: string; progress: number; eta: number | null; }
 export interface HistoryItem { id: string; name: string; status: "completed" | "failed"; size: number; completed_at: number | null; fail_message: string | null; can_retry: boolean; }
 export interface Release { id: string; indexer: string; also_on: string[]; title: string; size: number; published: number | null; grabs: number | null; info_url: string | null; }
 export interface Judged { release: Release; judged: { score: number; reasons: string[]; rejected: string | null }; }
