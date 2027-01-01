@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::comics::filename::{Kind, Parsed, key, sort_value, tidy_number};
+use crate::comics::filename::{Kind, Parsed, capitalized, key, sort_value, tidy_number};
 use crate::comics::info::ComicInfo;
 
 pub fn now() -> i64 {
@@ -47,6 +47,7 @@ pub fn series(c: &Connection, name: &str, publisher: Option<&str>) -> rusqlite::
         name.trim()
     };
     let k = key(name);
+    let name = &capitalized(name);
     let alias: Option<i64> = c
         .query_row(
             "SELECT series_id FROM series_aliases WHERE key = ?1",

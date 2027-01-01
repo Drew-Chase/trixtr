@@ -211,6 +211,25 @@ fn clean(text: &str) -> String {
         .to_string()
 }
 
+/// "night of the owls" as "Night of the Owls". A name with any capital is left
+/// as its writer meant it.
+pub fn capitalized(name: &str) -> String {
+    if name.chars().any(char::is_uppercase) {
+        return name.to_string();
+    }
+    let small = [
+        "a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "vs",
+    ];
+    let words = name.split(' ').enumerate().map(|(i, w)| {
+        let mut c = w.chars();
+        match c.next() {
+            Some(first) if i == 0 || !small.contains(&w) => first.to_uppercase().chain(c).collect(),
+            _ => w.to_string(),
+        }
+    });
+    words.collect::<Vec<String>>().join(" ")
+}
+
 /// A run's folder: "Batman (2016)" or "Batman Vol. 3 (2016)".
 fn folder(name: &str) -> (String, Option<i32>) {
     let year = GROUP
@@ -444,6 +463,14 @@ mod tests {
             (series, number, kind, year),
             "{name}: {p:?}"
         );
+    }
+
+    #[test]
+    fn only_all_lowercase_names_get_capitals() {
+        assert_eq!(capitalized("night of the owls"), "Night of the Owls");
+        assert_eq!(capitalized("the boys"), "The Boys");
+        assert_eq!(capitalized("iZombie"), "iZombie");
+        assert_eq!(capitalized("DC vs. Vampires"), "DC vs. Vampires");
     }
 
     #[test]

@@ -185,7 +185,9 @@ pub fn record(c: &Connection, library: i64, e: &Examined) -> rusqlite::Result<(i
     }
     let id = c.query_row(
         "INSERT INTO files (library_id, issue_id, path, size, modified, hash, format, pages, state, error, parsed, added_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) RETURNING id",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
+            -- A folder's first scan finds comics that were there all along, so their own dates count
+            CASE WHEN (SELECT scanned_at FROM libraries WHERE id = ?1) IS NULL THEN MIN(?5, ?12) ELSE ?12 END) RETURNING id",
         params![library, issue, path, e.size as i64, e.modified, e.hash, e.format, e.pages as i64, e.state, e.error, parsed, now()],
         |r| r.get(0),
     )?;

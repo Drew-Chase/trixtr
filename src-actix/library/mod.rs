@@ -266,6 +266,37 @@ pub(crate) mod tests {
     }
 
     #[actix_web::test]
+    async fn only_comics_added_after_the_first_scan_are_new() {
+        let t = Temp::new();
+        let (lib, id) = library(&t).await;
+        let root = t.0.join("comics");
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(90 * 86400);
+        let add = |name: &str| {
+            write_cbz(&root.join(name), 3, None);
+            let file = std::fs::File::options()
+                .write(true)
+                .open(root.join(name))
+                .unwrap();
+            file.set_modified(long_ago).unwrap();
+        };
+        add("saga 1.cbz");
+        lib.scan(id).await.unwrap();
+        add("saga 2.cbz");
+        lib.scan(id).await.unwrap();
+        let recent: Vec<bool> = lib
+            .db
+            .read(|c| {
+                c.prepare("SELECT added_at > strftime('%s') - 86400 FROM files ORDER BY path")?
+                    .query_map([], |r| r.get(0))?
+                    .collect()
+            })
+            .await
+            .unwrap();
+        assert_eq!(recent, [false, true]);
+        assert_eq!(rows(&lib).await[0].2, "Saga 1", "named with a capital");
+    }
+
+    #[actix_web::test]
     async fn an_unplugged_drive_loses_nothing() {
         let t = Temp::new();
         let (lib, id) = library(&t).await;
