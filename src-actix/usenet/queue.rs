@@ -735,12 +735,17 @@ impl Job {
 
 pub fn save_snapshots(c: &mut rusqlite::Connection, snaps: &[JobSnapshot]) -> rusqlite::Result<()> {
     let tx = c.transaction()?;
+    write_snapshots(&tx, snaps)?;
+    tx.commit()
+}
+
+fn write_snapshots(tx: &rusqlite::Connection, snaps: &[JobSnapshot]) -> rusqlite::Result<()> {
     for s in snaps {
         tx.execute(
             "UPDATE usenet_jobs SET name = ?2, category = ?3, priority = ?4, status = ?5, position = ?6,
                 password = ?7, started_at = ?8, download_secs = ?9, total_bytes = ?10, downloaded_bytes = ?11,
                 missing_articles = ?12, fail_message = ?13, post_log = ?14, servers = ?15
-             WHERE id = ?1",
+             WHERE id = ?1 AND status <> 'completed'",
             params![
                 s.id,
                 s.name,
@@ -769,7 +774,7 @@ pub fn save_snapshots(c: &mut rusqlite::Connection, snaps: &[JobSnapshot]) -> ru
             }
         }
     }
-    tx.commit()
+    Ok(())
 }
 
 /// Mark a job finished: it leaves the queue for the history. The NZB is kept
@@ -779,7 +784,9 @@ pub fn finish_job(
     snap: &JobSnapshot,
     storage: Option<&str>,
 ) -> rusqlite::Result<()> {
-    save_snapshots(c, std::slice::from_ref(snap))?;
+    // All at once: a completed job must never be seen without its folder
+    let c = c.transaction()?;
+    write_snapshots(&c, std::slice::from_ref(snap))?;
     let now = chrono::Utc::now().timestamp();
     c.execute(
         "UPDATE usenet_jobs SET completed_at = ?2, storage = ?3,
@@ -791,7 +798,7 @@ pub fn finish_job(
         "DELETE FROM usenet_files WHERE job_id = ?1 AND ?2 = 'completed'",
         params![snap.id, snap.status.as_str()],
     )?;
-    Ok(())
+    c.commit()
 }
 
 /// Load unfinished jobs at startup. Jobs that were downloading go back to

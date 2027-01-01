@@ -246,7 +246,8 @@ impl Usenet {
             let mut q = self.lock_queue()?;
             q.jobs
                 .iter_mut()
-                .filter(|j| j.dirty)
+                // A finished job is written with its folder, in one go
+                .filter(|j| j.dirty && !j.status.is_finished())
                 .map(|j| {
                     j.dirty = false;
                     j.snapshot(true)
