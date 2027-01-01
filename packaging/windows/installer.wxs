@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Trixtr's setup.msi, for those who install programs with Windows' own tools. Does the same as installer.nsi. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- The upgrade code must never change, or new versions no longer replace old ones. -->
+  <Package Name="Trixtr" Manufacturer="Drew Chase" Version="$(Version)" UpgradeCode="3E6C0B1A-9D57-4F43-8B0E-5A7C2D41F6B8" Scope="perUser">
+    <SummaryInformation Description="Trixtr, a comic book library you host yourself" />
+    <!-- Previews of a version have the same number here, and still have to replace each other. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Trixtr is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="REINSTALLMODE" Value="amus" />
+
+    <Icon Id="Trixtr.ico" SourceFile="$(Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="Trixtr.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Drew-Chase/trixtr" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <Property Id="INSTALLEDBY">
+      <RegistrySearch Root="HKCU" Key="Software\Trixtr" Name="InstalledBy" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR NOT (INSTALLEDBY = &quot;setup&quot;)" Message="Trixtr was installed with setup.exe. Update it with that, or remove it first." />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Trixtr" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="StartupFolder" />
+
+    <Feature Id="Main">
+      <!-- Files of one person are counted by a registry value rather than by the file. -->
+      <Component Id="Program" Directory="INSTALLFOLDER" Guid="5B0E7A52-6C1F-4E0B-9C55-0E1F3B7D2A91">
+        <RegistryValue Root="HKCU" Key="Software\Trixtr" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Trixtr" Name="InstalledBy" Type="string" Value="msi" />
+        <File Id="TrixtrExe" Source="$(SourceDir)\trixtr.exe" />
+        <File Source="$(SourceDir)\msvcp140.dll" />
+        <File Source="$(SourceDir)\msvcp140_1.dll" />
+        <File Source="$(SourceDir)\vcruntime140.dll" />
+        <File Source="$(SourceDir)\vcruntime140_1.dll" />
+        <File Source="$(SourceDir)\LICENSE.txt" />
+        <!-- The server runs in a window of its own; closing that ends it. -->
+        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Trixtr" Target="[INSTALLFOLDER]trixtr.exe" Arguments="--open" WorkingDirectory="INSTALLFOLDER" Icon="Trixtr.ico" Show="minimized" />
+        <Shortcut Id="StartupShortcut" Directory="StartupFolder" Name="Trixtr" Target="[INSTALLFOLDER]trixtr.exe" WorkingDirectory="INSTALLFOLDER" Icon="Trixtr.ico" Show="minimized" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

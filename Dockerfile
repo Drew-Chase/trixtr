@@ -16,7 +16,9 @@ COPY src-actix src-actix
 # build.rs looks here for changes, and the finished interface goes into the executable
 RUN mkdir src
 COPY --from=web /build/target/wwwroot target/wwwroot
-RUN cargo build --release --locked && strip target/release/trixtr
+ARG TARGETARCH
+RUN cargo build --release --locked && strip target/release/trixtr \
+    && mkdir -p /out/$TARGETARCH && mv target/release/trixtr /out/$TARGETARCH/trixtr
 
 FROM debian:trixie-slim
 # par2 repairs damaged downloads, and 7-Zip opens what the built-in readers can't.
@@ -24,8 +26,10 @@ FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libstdc++6 par2 7zip tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir /config && chown 568:568 /config
-COPY --from=server /build/target/release/trixtr /usr/local/bin/trixtr
-ENV TRIXTR_PORT=3699 TRIXTR_CONFIG_DIR=/config
+ARG TARGETARCH
+# The release workflow puts the programs it already built in the place of the stage above
+COPY --from=server /out/$TARGETARCH/trixtr /usr/local/bin/trixtr
+ENV TRIXTR_PORT=3699 TRIXTR_CONFIG_DIR=/config TRIXTR_CONTAINER=1
 # 568 is the "apps" user on TrueNAS. Any user works that can write to /config,
 # and to the comic folders if Trixtr should organize or download into them.
 USER 568:568
